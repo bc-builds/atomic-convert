@@ -1,0 +1,166 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, mkdtemp, open, readdir, readFile, rename, copyFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { basename, extname, join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const UI = join(__dirname, 'ui');
+const win = process.platform === 'win32';
+let ventana: BrowserWindow | null = null;
+let proceso: ChildProcess | null = null;
+const cancelados = new WeakSet<ChildProcess>();
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+app.commandLine.appendSwitch('disable-component-update');   // Chromium no baja nada por su cuenta
+app.setAppUserModelId('app.atomicconvert');
+if (process.env.ATOMIC_CONVERT_DATOS) app.setPath('userData', process.env.ATOMIC_CONVERT_DATOS);
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { ventana?.restore(); ventana?.focus(); });
+
+/** Un fallo que se le cuenta tal cual a quien usa la app */
+class Aviso extends Error {}
+
+const ajustes = () => join(app.getPath('userData'), 'ajustes.json');
+function carpeta(): string {
+  if (process.env.ATOMIC_CONVERT_CARPETA) return process.env.ATOMIC_CONVERT_CARPETA;
+  try { const c = JSON.parse(readFileSync(ajustes(), 'utf8')).carpeta; if (c && existsSync(c)) return c; } catch { /* aún sin ajustes */ }
+  return join(app.getPath('downloads'), 'Atomic Convert');
+}
+const temporal = () => join(app.getPath('temp'), 'atomic-convert-' + process.pid);
+
+const ffmpeg = () => win ? join(app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'bin', 'win32'), 'ffmpeg.exe') : 'ffmpeg';
+function libreoffice(): string | null {
+  const sitios = win ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map(p => join(p!, 'LibreOffice', 'program', 'soffice.exe'))
+    : ['/Applications/LibreOffice.app/Contents/MacOS/soffice', '/usr/bin/soffice', '/usr/bin/libreoffice', '/snap/bin/libreoffice'];
+  return process.env.ATOMIC_CONVERT_SIN_OFICINA ? null : sitios.find(existsSync) ?? null;
+}
+
+// ---- archivos: la interfaz solo maneja números; las rutas no salen de aquí ----
+const rutas = new Map<string, string>();
+const ruta = (id: string) => { const r = rutas.get(id); if (!r) throw new Aviso('Ese archivo ya no está.'); return r; };
+async function apuntar(r: string) {
+  const id = randomUUID(), s = await stat(r);
+  if (!s.isFile()) throw new Aviso('Es una carpeta: suelta los archivos de dentro.');
+  rutas.set(id, r);
+  return { id, nombre: basename(r), bytes: s.size };
+}
+const limpio = (n: string) => n.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i, '_$1').slice(-180) || 'archivo';
+/** Reserva un nombre libre, para no pisar nunca nada: foto.jpg, foto (2).jpg… */
+async function hueco(dir: string, nombre: string): Promise<string> {
+  await mkdir(dir, { recursive: true });
+  nombre = limpio(nombre);
+  const e = /\.tar\.gz$/.test(nombre) ? '.tar.gz' : extname(nombre), base = nombre.slice(0, nombre.length - e.length);
+  for (let i = 1; ; i++) {
+    const r = join(dir, i === 1 ? nombre : `${base} (${i})${e}`);
+    try { await (await open(r, 'wx')).close(); return r; } catch (x) { if ((x as NodeJS.ErrnoException).code !== 'EEXIST') throw x; }
+  }
+}
+
+/** Lanza un programa, sin ventana ni consola, y devuelve lo que ha dicho por error */
+function correr(prog: string, args: string[], alSalir?: (s: string) => void): Promise<{ codigo: number | null; dicho: string }> {
+  return new Promise((ok, mal) => {
+    const p = proceso = spawn(prog, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let dicho = '';
+    p.stderr!.on('data', d => { dicho = (dicho + d).slice(-60000); });
+    p.stdout!.on('data', d => alSalir?.(String(d)));
+    p.on('error', e => { proceso = null; mal((e as NodeJS.ErrnoException).code === 'ENOENT' ? new Aviso(`Falta ${basename(prog)}.`) : e); });
+    p.on('close', codigo => { if (proceso === p) proceso = null; cancelados.has(p) ? mal(new Aviso('Cancelado')) : ok({ codigo, dicho }); });
+  });
+}
+
+const acciones: Record<string, (...d: any[]) => unknown> = {
+  estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice() }),
+  registrar: (r: string) => apuntar(r),
+  async pegado(nombre: string, datos: Uint8Array) {
+    const r = await hueco(temporal(), nombre || 'pegado.png');
+    await writeFile(r, datos);
+    return apuntar(r);
+  },
+  async leer(id: string) { return new Uint8Array(await readFile(ruta(id))); },
+  async guardar(sub: string, nombre: string, datos: Uint8Array) {
+    const r = await hueco(sub ? join(carpeta(), limpio(sub)) : carpeta(), nombre);
+    try { await writeFile(r, datos); } catch (e) { await unlink(r).catch(() => {}); throw e; }
+    return apuntar(r);
+  },
+  async mirar(id: string) { return (await correr(ffmpeg(), ['-hide_banner', '-i', ruta(id)])).dicho; },
+  async ffmpeg(id: string, args: string[], nombre: string, n: number) {
+    await mkdir(temporal(), { recursive: true });
+    const medio = join(temporal(), randomUUID() + extname(nombre));   // a medias nunca aparece en la carpeta
+    try {
+      const { codigo, dicho } = await correr(ffmpeg(), ['-hide_banner', '-nostdin', '-y', '-i', ruta(id), ...args, '-progress', 'pipe:1', '-nostats', medio], s => {
+        const t = /out_time_us=(\d+)/.exec(s);
+        if (t) ventana?.webContents.send('avance', n, Number(t[1]) / 1e6);
+      });
+      if (codigo !== 0) { console.error(dicho); throw new Aviso(/No space left/.test(dicho) ? 'No queda sitio en el disco.' : 'ffmpeg no ha podido con este archivo. Puede que esté dañado.'); }
+      const fin = await hueco(carpeta(), nombre);
+      await rename(medio, fin).catch(() => copyFile(medio, fin));   // en otro disco no se puede mover
+      return apuntar(fin);
+    } finally { await rm(medio, { force: true }); }
+  },
+  cancelar() { if (proceso) { cancelados.add(proceso); proceso.kill('SIGKILL'); } },
+  async abrir(id: string) { const e = await shell.openPath(ruta(id)); if (e) throw new Aviso('No tienes ningún programa que abra esto.'); },
+  ensenar: (id: string) => shell.showItemInFolder(ruta(id)),
+  async cambiarCarpeta() {
+    const r = await dialog.showOpenDialog(ventana!, { title: 'Dónde guardar lo convertido', defaultPath: carpeta(), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled) return null;
+    writeFileSync(ajustes(), JSON.stringify({ carpeta: r.filePaths[0] }));
+    return r.filePaths[0];
+  },
+  /** Imprime el documento con Chromium, en una ventana escondida sin guiones ni internet */
+  async pdf(html: string, apaisado: boolean) {
+    await mkdir(temporal(), { recursive: true });
+    const f = join(temporal(), randomUUID() + '.html');
+    await writeFile(f, html);
+    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, partition: 'imprimir' } });
+    try {
+      await w.loadURL(pathToFileURL(f).href);
+      return new Uint8Array(await w.webContents.printToPDF({ pageSize: 'A4', landscape: apaisado, printBackground: true, preferCSSPageSize: !apaisado }));
+    } finally { w.destroy(); await rm(f, { force: true }); }
+  },
+  async oficina(id: string, a: string) {
+    const lo = libreoffice();
+    if (!lo) throw new Aviso('Para este formato hace falta LibreOffice, que es gratis.');
+    await mkdir(temporal(), { recursive: true });
+    const dir = await mkdtemp(join(temporal(), 'lo-')), origen = ruta(id);
+    try {
+      // perfil propio: así funciona aunque tengas LibreOffice abierto
+      await correr(lo, [`-env:UserInstallation=${pathToFileURL(join(app.getPath('userData'), 'libreoffice')).href}`, '--headless', '--norestore', '--convert-to', a, '--outdir', dir, origen]);
+      const sale = (await readdir(dir))[0];
+      if (!sale) throw new Aviso('LibreOffice no ha podido con este archivo. Puede que esté dañado o tenga contraseña.');
+      return new Uint8Array(await readFile(join(dir, sale)));
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  },
+};
+ipcMain.handle('pedir', async (ev, que: string, ...datos: unknown[]) => {
+  if (ev.sender !== ventana?.webContents || !Object.hasOwn(acciones, que)) return { error: 'No permitido' };
+  try { return { datos: await acciones[que](...datos) }; } catch (e) {
+    if (e instanceof Aviso) return { error: e.message };
+    console.error(que, e);
+    const c = (e as NodeJS.ErrnoException).code;
+    return { error: c === 'ENOSPC' ? 'No queda sitio en el disco.' : c === 'ENOENT' ? 'El archivo ya no está donde estaba.'
+      : ['EACCES', 'EPERM', 'EBUSY'].includes(c ?? '') ? 'Windows no me deja tocar ese archivo o esa carpeta.' : 'Algo ha fallado.' };
+  }
+});
+
+app.whenReady().then(() => {
+  mkdirSync(temporal(), { recursive: true });
+  protocol.handle('app', pet => {
+    const f = join(UI, decodeURIComponent(new URL(pet.url).pathname));
+    return f.startsWith(UI + sep) && existsSync(f) ? net.fetch(pathToFileURL(f).href) : new Response(null, { status: 404 });
+  });
+  // al imprimir un html ajeno, ni internet ni otros archivos del disco
+  session.fromPartition('imprimir').webRequest.onBeforeRequest((d, sigue) =>
+    sigue({ cancel: !(d.url.startsWith('data:') || (d.resourceType === 'mainFrame' && d.url.startsWith(pathToFileURL(temporal()).href))) }));
+
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+  ventana = new BrowserWindow({ width: 1240, height: 860, minWidth: 420, minHeight: 560, backgroundColor: '#000000', title: 'Atomic Convert',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ededed', height: 32 },
+    icon: join(UI, 'icono.png'), webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
+  ventana.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  ventana.webContents.on('will-navigate', e => e.preventDefault());
+  void ventana.loadURL('app://ui/index.html');
+  ventana.on('closed', () => { ventana = null; app.quit(); });
+});
+app.on('quit', () => { proceso?.kill('SIGKILL'); rmSync(temporal(), { recursive: true, force: true }); });

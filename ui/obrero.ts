@@ -1,0 +1,134 @@
+// Lo pesado (imágenes, comprimidos, fuentes) va en un hilo aparte para que la pantalla no se congele
+import { AlphaAction, ColorSpace, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickReadSettings, type IMagickImage } from '@imagemagick/magick-wasm';
+import SevenZip from '7z-wasm';
+import { unzlibSync, zlibSync } from 'fflate';
+import type { Calidad } from './formatos';
+
+export type Encargo =
+  | { que: 'imagen'; datos: Uint8Array; de: string; a: string; calidad: Calidad }
+  | { que: 'comprimido'; datos: Uint8Array; de: string; a: string }
+  | { que: 'fuente'; datos: Uint8Array; de: string; a: string };
+
+const CALIDAD: Record<string, Record<Calidad, number>> = {
+  jpg: { alta: 92, media: 80, ligera: 60 }, webp: { alta: 90, media: 78, ligera: 55 },
+  avif: { alta: 75, media: 58, ligera: 40 }, jxl: { alta: 90, media: 75, ligera: 50 },
+};
+const formato = (e: string) => (({ jpg: 'JPEG', tiff: 'TIFF' })[e] ?? e.toUpperCase()) as MagickFormat;
+
+let magick: Promise<void> | null = null;
+async function imagen(e: Extract<Encargo, { que: 'imagen' }>, wasm: Uint8Array): Promise<Uint8Array[]> {
+  await (magick ??= initializeImageMagick(wasm));
+  const leer = new MagickReadSettings({ format: formato(e.de) });
+  return ImageMagick.readCollection(e.datos, leer, col => {
+    if (!col.length) throw Error('La imagen está vacía.');
+    const animada = col.length > 1 && ['gif', 'webp'].includes(e.de) && ['gif', 'webp'].includes(e.a);
+    if (animada) col.coalesce();
+    let cuadros: IMagickImage[] = [...col];
+    if (e.de === 'ico') cuadros = [cuadros.reduce((m, x) => x.width > m.width ? x : m)];
+    else if (e.de !== 'tiff' && !animada) cuadros = [cuadros[0]];   // el tiff puede ser un escaneo de varias páginas
+    for (const c of cuadros) preparar(c, e);
+    if (animada) return [col.write(formato(e.a), d => d.slice())];
+    return cuadros.map(c => c.write(formato(e.a), d => d.slice()));
+  });
+}
+function preparar(c: IMagickImage, e: { a: string; calidad: Calidad }) {
+  c.autoOrient();
+  if (c.colorSpace === ColorSpace.CMYK) c.colorSpace = ColorSpace.sRGB;
+  if (['jpg', 'bmp'].includes(e.a) && c.hasAlpha) {   // sin transparencia: sobre blanco, no sobre negro
+    c.backgroundColor = new MagickColor('#ffffff');
+    c.alpha(AlphaAction.Remove);
+  }
+  if (e.a === 'ico' && Math.max(c.width, c.height) > 256) c.resize(256, 256);
+  if (CALIDAD[e.a]) c.quality = CALIDAD[e.a][e.calidad];
+  if (e.a === 'avif') c.settings.setDefine(MagickFormat.Heic, 'speed', '7');
+}
+
+async function comprimido(e: Extract<Encargo, { que: 'comprimido' }>, wasm: Uint8Array): Promise<Uint8Array[]> {
+  let dicho = '';
+  const z = await SevenZip({ wasmBinary: wasm.slice().buffer, print: (s: string) => { dicho += s + '\n'; }, printErr: (s: string) => { dicho += s + '\n'; } } as never);
+  const correr = (...args: string[]) => {
+    dicho = '';
+    let fallo: unknown = null;
+    try { z.callMain(args); } catch (x) { fallo = x; }
+    if (/password/i.test(dicho)) throw Error('Tiene contraseña: ábrelo primero con ella y vuelve a comprimirlo.');
+    if (fallo || !/Everything is Ok/.test(dicho)) throw Error('No he podido abrirlo. Puede que esté dañado o que falten partes.');
+  };
+  const entrada = '/entrada.' + e.de.replace('tar.', 't').replace('tbz2', 'tbz2');
+  z.FS.writeFile(entrada, e.datos);
+  z.FS.mkdir('/dentro');
+  correr('x', entrada, '-o/dentro', '-y', '-pX');
+  z.FS.unlink(entrada);
+  if (e.de.startsWith('tar.')) {   // primero sale el .tar, y de ahí lo de dentro
+    const tar = z.FS.readdir('/dentro').find(x => !/^\.\.?$/.test(x));
+    z.FS.rename('/dentro/' + tar, '/medio.tar');
+    correr('x', '/medio.tar', '-o/dentro', '-y');
+    z.FS.unlink('/medio.tar');
+  }
+  z.FS.chdir('/dentro');
+  if (!z.FS.readdir('.').some(x => !/^\.\.?$/.test(x))) throw Error('Está vacío.');
+  if (e.a === 'tar.gz') {
+    correr('a', '/sale.tar', '.');
+    correr('a', '-tgzip', '/sale.fin', '/sale.tar');
+  } else correr('a', '-t' + e.a, '/sale.fin', '.');
+  return [z.FS.readFile('/sale.fin') as Uint8Array];
+}
+
+// ---- fuentes: woff y woff2 son el mismo ttf/otf por dentro, así que no se pierde nada ----
+async function fuente(e: Extract<Encargo, { que: 'fuente' }>): Promise<Uint8Array[]> {
+  const { compress, decompress } = await import('woff2-encoder');
+  const sfnt = e.de === 'woff2' ? new Uint8Array(await decompress(e.datos)) : e.de === 'woff' ? deWoff(e.datos) : e.datos;
+  const otf = new DataView(sfnt.buffer, sfnt.byteOffset).getUint32(0) === 0x4f54544f;
+  if (e.a === 'ttf' && otf) throw Error('Por dentro es una OTF, y pasarla a TTF estropearía las letras.');
+  return [e.a === 'woff2' ? new Uint8Array(await compress(sfnt)) : e.a === 'woff' ? aWoff(sfnt) : sfnt];
+}
+const redondo = (n: number) => (n + 3) & ~3;
+function aWoff(s: Uint8Array): Uint8Array {
+  const v = new DataView(s.buffer, s.byteOffset), n = v.getUint16(4);
+  const tablas = Array.from({ length: n }, (_, i) => {
+    const p = 12 + i * 16, largo = v.getUint32(p + 12), crudo = s.subarray(v.getUint32(p + 8), v.getUint32(p + 8) + largo), z = zlibSync(crudo, { level: 9 });
+    return { etiqueta: v.getUint32(p), suma: v.getUint32(p + 4), largo, datos: z.length < largo ? z : crudo };
+  });
+  const total = 44 + n * 20 + tablas.reduce((t, x) => t + redondo(x.datos.length), 0);
+  const r = new Uint8Array(total), w = new DataView(r.buffer);
+  [0x774f4646, v.getUint32(0), total].forEach((x, i) => w.setUint32(i * 4, x));
+  w.setUint16(12, n);
+  w.setUint32(16, 12 + n * 16 + tablas.reduce((t, x) => t + redondo(x.largo), 0));
+  w.setUint16(20, 1);
+  let donde = 44 + n * 20;
+  tablas.forEach((x, i) => {
+    [x.etiqueta, donde, x.datos.length, x.largo, x.suma].forEach((y, j) => w.setUint32(44 + i * 20 + j * 4, y));
+    r.set(x.datos, donde);
+    donde += redondo(x.datos.length);
+  });
+  return r;
+}
+function deWoff(s: Uint8Array): Uint8Array {
+  const v = new DataView(s.buffer, s.byteOffset);
+  if (v.getUint32(0) !== 0x774f4646) throw Error('No es una fuente WOFF.');
+  const n = v.getUint16(12), r = new Uint8Array(v.getUint32(16)), w = new DataView(r.buffer);
+  w.setUint32(0, v.getUint32(4));
+  w.setUint16(4, n);
+  const p2 = Math.floor(Math.log2(n));
+  [16 * 2 ** p2, p2, n * 16 - 16 * 2 ** p2].forEach((x, i) => w.setUint16(6 + i * 2, x));
+  let donde = 12 + n * 16;
+  for (let i = 0; i < n; i++) {
+    const p = 44 + i * 20, [etiqueta, inicio, comp, largo, suma] = [0, 4, 8, 12, 16].map(o => v.getUint32(p + o));
+    const trozo = s.subarray(inicio, inicio + comp);
+    r.set(comp < largo ? unzlibSync(trozo) : trozo, donde);
+    [etiqueta, suma, donde, largo].forEach((x, j) => w.setUint32(12 + i * 16 + j * 4, x));
+    donde += redondo(largo);
+  }
+  return r;
+}
+
+self.onmessage = async (ev: MessageEvent<{ e: Encargo; wasm: Uint8Array }>) => {
+  const { e, wasm } = ev.data;
+  try {
+    const r = await (e.que === 'imagen' ? imagen(e, wasm) : e.que === 'comprimido' ? comprimido(e, wasm) : fuente(e));
+    (self as unknown as Worker).postMessage({ r }, r.map(x => x.buffer as ArrayBuffer));
+  } catch (x) {
+    console.error(x);
+    self.postMessage({ error: x instanceof Error ? x.message : String(x) });
+  }
+};
+self.addEventListener('unhandledrejection', ev => { console.error(ev.reason); self.postMessage({ error: 'Algo ha fallado.' }); });   // que un fallo suelto no deje la cola esperando

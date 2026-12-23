@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<!-- unsafe-eval: lo pide el conversor de woff2. Aquí no entra código de fuera: los documentos se limpian y nunca se pintan en esta página -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:">
+<title>Atomic Convert</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="tirador" hidden></div>
+<main>
+  <p class="lema"><img src="logo.svg" alt="" width="56" height="56"><span class="banda">atomic convert_</span></p>
+  <h1><span class="banda" id="titular">Suelta<br>archivos</span><span class="cursor" aria-hidden="true"></span></h1>
+  <div class="caja">
+    <p class="intro"><span class="banda">Fotos, vídeos, audio, documentos, hojas y más. Uno o varios a la vez. No sale nada de tu aparato.</span></p>
+    <button id="elegir" class="lleno">Elegir archivos</button>
+    <input id="archivos" type="file" multiple hidden>
+    <div id="aviso" role="alert" hidden></div>
+    <div id="fichas"></div>
+    <p class="pie" id="carpeta" hidden><span class="banda"></span><button type="button" class="accion" id="cambiar" hidden>Cambiar carpeta</button></p>
+  </div>
+  <section id="trabajos" class="casillas" aria-label="Conversiones"></section>
+  <details class="caja" id="catalogo">
+    <summary>Qué puedo convertir</summary>
+    <table><tbody></tbody></table>
+  </details>
+</main>
+<div id="soltar" hidden aria-hidden="true"><span>Suéltalo</span></div>
+<script src="app.js"></script>
+</body>
+</html>

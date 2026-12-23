@@ -1,0 +1,53 @@
+<img src="ui/logo.svg" width="120" alt="Logo de Atomic Convert">
+
+# Atomic Convert
+
+Convierte archivos de un formato a otro, uno o muchos a la vez, en tu propio aparato: no se sube nada a ningún sitio.
+Solo ofrece conversiones con sentido. La misma interfaz sirve para el **ordenador** (Electron) y para **Android** (APK en `android/`).
+
+| Tipo | Entra | Sale |
+|---|---|---|
+| Imágenes | png jpg webp avif heic gif tiff bmp ico svg psd jxl jp2 tga dds exr hdr xcf y fotos RAW | jpg png webp avif gif tiff bmp ico jxl pdf (y vídeo, desde gif) |
+| Vídeo | mp4 mkv webm mov avi wmv flv mpg ts 3gp… | mp4 mkv webm mov avi gif, o solo el audio |
+| Audio | mp3 m4a wav flac ogg opus aac wma aiff… | mp3 m4a wav flac ogg opus aiff |
+| Documentos | pdf docx odt md html txt epub | pdf docx html md txt epub (un pdf, también en jpg o png) |
+| Hojas y datos | xlsx xls ods csv tsv json yaml xml | xlsx ods csv tsv json yaml xml pdf html |
+| Otros | subtítulos, comprimidos (rar incluido), fuentes | srt vtt ass txt / zip 7z tar tar.gz / ttf woff woff2 |
+
+Lo convertido va a `Descargas/Atomic Convert`. Nunca pisa un archivo que ya exista.
+
+**Con LibreOffice instalado** (solo ordenador) se abren también doc, rtf, ppt, pptx y odp, y los documentos de oficina salen a PDF calcados al original.
+
+## Límites
+
+- De un PDF se saca el texto con sus títulos y párrafos, no la maquetación. Si es un escaneo no hay texto que sacar.
+- En el móvil, el PDF de documentos solo admite alfabeto latino, griego y cirílico, y no lleva emojis.
+- Lo que no es vídeo ni audio se carga entero en memoria: hasta 1,5 GB en el ordenador y 250 MB en el móvil.
+
+## Ordenador
+
+Necesitas Node.js 22 o más nuevo. En Mac y Linux, también ffmpeg.
+
+    npm install
+    npm start
+
+`npm run dist` hace el instalador de Windows en `salida/`.
+
+## Android
+
+Android 10 o más nuevo. Desde cualquier app: **Compartir → Atomic Convert**. La app no pide permiso de internet.
+
+    npm install && npm run build
+    cd android && ./gradlew assembleRelease
+
+Para firmar siempre con la misma clave, crea `android/firma.properties` con `archivo`, `alias` y `clave`. No subas nunca ese archivo ni el `.jks`.
+
+## Por dentro
+
+- `ui/formatos.ts`: qué se convierte en qué. Todo lo que se ofrece sale de ahí.
+- `ui/motores/`: cómo se convierte. `ui/puente.ts`: lo que la interfaz le pide al aparato (`src/` en el ordenador, Kotlin en Android).
+- `npm test` abre la app y convierte una muestra de cada tipo a todo lo que ofrece (en Linux, con ffmpeg, ImageMagick, pandoc, LibreOffice y poppler).
+
+## Créditos
+
+FFmpeg (GPL), ImageMagick, 7-Zip, PDF.js, Mammoth, SheetJS, docx, pdfmake, [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) por el ffmpeg de Android, y la fuente JetBrains Mono (OFL).

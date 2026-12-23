@@ -1,0 +1,72 @@
+{
+  "name": "atomic-convert",
+  "productName": "Atomic Convert",
+  "version": "0.1.0",
+  "description": "Convierte archivos de un formato a otro sin subirlos a ningún sitio",
+  "author": "bc-builds",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "ffmpeg": "node traer-ffmpeg.mjs",
+    "build": "node montar.mjs",
+    "start": "node traer-ffmpeg.mjs && node montar.mjs && electron .",
+    "tipos": "tsc --noEmit",
+    "test": "node montar.mjs && node --test --test-concurrency=1 test/recorrido.test.mjs test/movil.test.mjs",
+    "dist": "node traer-ffmpeg.mjs win32 && node montar.mjs && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "@e965/xlsx": "^0.20.3",
+    "@imagemagick/magick-wasm": "^0.0.47",
+    "@types/node": "^26.6.12",
+    "@types/turndown": "^5.0.6",
+    "7z-wasm": "^1.2.0",
+    "buffer": "^6.0.3",
+    "docx": "^9.19.0",
+    "dompurify": "^3.5.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4",
+    "html-to-pdfmake": "^3.0.0",
+    "js-yaml": "^5.6.1",
+    "mammoth": "^1.13.1",
+    "marked": "^18.4.4",
+    "pdfjs-dist": "^6.5.438",
+    "pdfmake": "^0.3.16",
+    "playwright-core": "^1.66.1",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2",
+    "typescript": "^7.1.2",
+    "woff2-encoder": "^2.0.0"
+  },
+  "build": {
+    "appId": "app.atomicconvert",
+    "files": [
+      "dist/**",
+      "!node_modules/**"
+    ],
+    "directories": {
+      "output": "salida"
+    },
+    "electronLanguages": [
+      "es",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "ui/icono.png",
+      "extraResources": [
+        {
+          "from": "bin/win32/ffmpeg.exe",
+          "to": "ffmpeg.exe"
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "Atomic-Convert-Instalador-${version}.exe"
+    }
+  }
+}

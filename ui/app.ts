@@ -1,0 +1,229 @@
+import { admitidos, conCalidad, extension, familia, NOMBRES, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
+import { convertir, juntar } from './motores';
+import { pararObrero, type Trabajo as Encargo } from './motores/comun';
+import { puente, type Entrada, type Salida } from './puente';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+let oficina = false;
+
+const peso = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
+function crear<K extends keyof HTMLElementTagNameMap>(que: K, clase = '', texto = ''): HTMLElementTagNameMap[K] {
+  const e = document.createElement(que);
+  if (clase) e.className = clase;
+  if (texto) e.textContent = texto;
+  return e;
+}
+const boton = (texto: string, alPulsar: () => void) => { const b = crear('button', 'accion', texto); b.type = 'button'; b.onclick = alPulsar; return b; };
+function avisar(...textos: string[]) {
+  $('aviso').replaceChildren(...textos.map(t => { const p = crear('p'); p.append(crear('span', '', t)); return p; }));
+  $('aviso').hidden = !textos.length;
+}
+
+// ---- lo que sueltas se junta por tipo, y cada tipo elige su formato ----
+interface Suelto { ent: Entrada; de: string }
+const tandas = new Map<Familia, { sueltos: Suelto[]; e: HTMLElement }>();
+const VISIBLES = ['png', 'jpg', 'webp', 'avif', 'gif', 'bmp', 'svg', 'ico'];
+const MIME: Record<string, string> = { jpg: 'image/jpeg', svg: 'image/svg+xml', ico: 'image/x-icon' };
+
+async function ponerFoto(img: HTMLImageElement, ent: Entrada, ext: string): Promise<boolean> {
+  if (!VISIBLES.includes(ext) || ent.bytes > 40e6) return false;
+  const url = URL.createObjectURL(new Blob([await puente.leer(ent.id) as BlobPart], { type: MIME[ext] ?? 'image/' + ext }));
+  img.src = url;
+  try { await img.decode(); return true; } catch { img.removeAttribute('src'); return false; } finally { URL.revokeObjectURL(url); }
+}
+
+function recibir(entradas: Entrada[]) {
+  const quejas: string[] = [], tocadas = new Set<Familia>();
+  for (const ent of entradas) {
+    const de = extension(ent.nombre), f = familia(de);
+    if (!f) { quejas.push(de ? `${ent.nombre}: no sé convertir .${de}` : `${ent.nombre}: no sé qué tipo de archivo es`); continue; }
+    if (!salidas(de, oficina).length) {
+      quejas.push(SOLO_OFICINA.includes(de) ? `${ent.nombre}: ${puente.movil ? 'este formato solo va en el ordenador' : 'para este formato instala LibreOffice (es gratis) y vuelve a abrir la app'}` : `${ent.nombre}: no hay a qué convertirlo`);
+      continue;
+    }
+    if (!tandas.has(f)) tandas.set(f, { sueltos: [], e: crear('article', 'ficha sinfoto') });
+    tandas.get(f)!.sueltos.push({ ent, de });
+    tocadas.add(f);
+  }
+  avisar(...quejas.slice(0, 5), ...(quejas.length > 5 ? [`Y ${quejas.length - 5} más`] : []));
+  for (const f of tocadas) pintarFicha(f);
+  if (tocadas.size) tandas.get([...tocadas][0])!.e.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+const opcion = (nombre: string, valor: string, texto: string, puesta: boolean) => {
+  const l = crear('label'), r = crear('input');
+  Object.assign(r, { type: 'radio', name: nombre, value: valor });
+  r.defaultChecked = puesta;
+  l.append(r, crear('span', '', texto));
+  return l;
+};
+function grupo(titulo: string, opciones: HTMLElement[]) {
+  const f = crear('fieldset'), o = crear('div', 'opciones');
+  o.append(...opciones);
+  f.append(crear('legend', '', titulo), o);
+  return f;
+}
+
+function pintarFicha(f: Familia) {
+  const { sueltos, e } = tandas.get(f)!, exts = sueltos.map(s => s.de), grupos = salidasComunes(exts, oficina), form = crear('form');
+  const nombre = sueltos.length === 1 ? sueltos[0].ent.nombre : `${sueltos.length} ${NOMBRES[f][1]}`;
+  const conteo = Map.groupBy(exts, x => x), anterior = new FormData(e.querySelector('form') ?? undefined);
+  const primero = (g => g.includes(anterior.get('a') as string) ? anterior.get('a') as string : g[0])(grupos.flatMap(g => g.formatos));
+  form.append(crear('h2', '', nombre), crear('p', 'datos', [...conteo].map(([x, l]) => (sueltos.length > 1 ? l.length + ' ' : '') + x.toUpperCase()).join(', ') + ' / ' + peso(sueltos.reduce((t, s) => t + s.ent.bytes, 0))));
+  for (const g of grupos) form.append(grupo(g.titulo, g.formatos.map(x => opcion('a', x, x.toUpperCase(), x === primero))));
+  const calidad = grupo('Calidad', [['alta', 'Alta'], ['media', 'Media'], ['ligera', 'Que pese poco']].map(([v, t]) => opcion('calidad', v, t, v === (anterior.get('calidad') ?? 'alta'))));
+  const uno = crear('label', 'marca'), marca = crear('input');
+  Object.assign(marca, { type: 'checkbox', name: 'juntar' });
+  marca.defaultChecked = true;
+  uno.append(marca, crear('span', '', 'Todas en un solo PDF'));
+  const dale = crear('button', 'lleno');
+  const cambia = () => {
+    const a = String(new FormData(form).get('a')), quedan = sueltos.filter(s => s.de !== a).length;
+    calidad.hidden = !conCalidad(a, f);
+    uno.hidden = !(a === 'pdf' && f === 'imagen' && sueltos.length > 1);
+    dale.textContent = `Convertir ${quedan > 1 && uno.hidden ? quedan + ' ' : ''}a ${a.toUpperCase()} →`;
+  };
+  form.append(calidad, uno, dale);
+  form.onchange = cambia;
+  form.onsubmit = ev => {
+    ev.preventDefault();
+    const d = new FormData(form), a = String(d.get('a')), q = String(d.get('calidad')) as Calidad;
+    const van = sueltos.filter(s => s.de !== a);
+    quitar();
+    avisar(...(van.length < sueltos.length ? [`${sueltos.length - van.length} ya ${sueltos.length - van.length > 1 ? 'eran' : 'era'} ${a.toUpperCase()}, así que no hace falta tocar nada`] : []));
+    if (!uno.hidden && d.get('juntar')) encolar(van, a, q, true); else for (const s of van) encolar([s], a, q, false);
+    $('trabajos').lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  const quitar = () => { e.remove(); tandas.delete(f); };
+  const fuera = boton('Quitar', quitar);
+  fuera.classList.add('quitar');
+  const trama = crear('div', 'trama'), img = crear('img');
+  img.alt = '';
+  trama.append(img);
+  trama.hidden = true;
+  e.classList.add('sinfoto');
+  e.replaceChildren(trama, form, fuera);
+  if (!e.isConnected) $('fichas').append(e);
+  cambia();
+  if (f === 'imagen') void ponerFoto(img, sueltos[0].ent, sueltos[0].de).then(ok => { trama.hidden = !ok; e.classList.toggle('sinfoto', !ok); }, () => {});
+}
+
+// ---- cola: de una en una, que cada conversión ya usa todo el aparato ----
+type Estado = 'cola' | 'marcha' | 'listo' | 'error' | 'cancelado';
+interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
+const cola: Trabajo[] = [];
+let enMarcha: Trabajo | null = null;
+
+function encolar(sueltos: Suelto[], a: string, calidad: Calidad, juntas: boolean) {
+  const e = crear('article', 'casilla');
+  e.innerHTML = `<div class="trama" hidden><img alt=""></div><h3><span class="banda"></span></h3><p class="pct" hidden></p>
+    <p class="estado" role="status"><span class="banda"></span></p><div class="grupo"></div><i class="linea" style="width:0"></i>`;
+  const t: Trabajo = { sueltos, a, calidad, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
+  e.querySelector('h3 span')!.textContent = juntas ? `${sueltos.length} imágenes en un PDF` : sueltos[0].ent.nombre;
+  $('trabajos').append(e);
+  cola.push(t);
+  pintar(t);
+  void seguir();
+}
+async function seguir() {
+  if (enMarcha) return;
+  puente.trabajando?.(cola.length);
+  const t = enMarcha = cola.shift() ?? null;
+  if (!t) return;
+  t.estado = 'marcha';
+  t.pct = null;
+  pintar(t);
+  try {
+    const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
+    const r = t.juntas ? await juntar(ts, sinExtension(ts[0].ent.nombre)) : await convertir(ts[0]);
+    if (enMarcha !== t) return;   // cancelado mientras tanto
+    t.salidas = r;
+    t.estado = 'listo';
+  } catch (e) {
+    if (enMarcha !== t) return;
+    console.error(e);
+    t.error = (e as Error).message || 'Algo ha fallado.';
+    t.estado = 'error';
+  }
+  pintar(t);
+  enMarcha = null;
+  void seguir();
+}
+function cancelar(t: Trabajo) {
+  t.estado = 'cancelado';
+  const i = cola.indexOf(t);
+  if (i >= 0) cola.splice(i, 1);
+  pintar(t);
+  if (enMarcha !== t) return;
+  enMarcha = null;
+  puente.cancelar();
+  pararObrero();
+  void seguir();
+}
+
+function avance(t: Trabajo) {
+  const p = t.estado === 'marcha' ? t.pct : null, e = t.e.querySelector<HTMLElement>('.pct')!;
+  e.hidden = p === null;
+  e.textContent = p === null ? '' : Math.floor(p) + '%';
+  t.e.querySelector<HTMLElement>('.linea')!.style.width = (p ?? 0) + '%';
+}
+function pintar(t: Trabajo) {
+  avance(t);
+  const A = t.a.toUpperCase(), antes = t.sueltos.reduce((s, x) => s + x.ent.bytes, 0), ahora = t.salidas.reduce((s, x) => s + x.bytes, 0), dif = Math.round((ahora / antes - 1) * 100);
+  const compara = ['imagen', 'video', 'audio'].includes(familia(t.sueltos[0].de)!) && antes && dif ? ` (${dif > 0 ? '+' : '−'}${Math.abs(dif)} %)` : '';
+  t.e.querySelector('.estado span')!.textContent = { cola: `En cola / a ${A}`, marcha: `Convirtiendo a ${A}…`, cancelado: 'Cancelado', error: t.error,
+    listo: `Guardado / ${t.salidas.length > 1 ? t.salidas.length + ' ' : ''}${A} / ${peso(ahora)}${compara}` }[t.estado];
+  const g = t.e.querySelector('.grupo')!, quitar = boton('Quitar', () => t.e.remove());
+  quitar.title = 'Lo quita de aquí, pero el archivo se queda';
+  const fallar = (p: Promise<void>) => p.catch(e => avisar(e.message));
+  if (t.estado === 'cola' || t.estado === 'marcha') g.replaceChildren(boton('Cancelar', () => cancelar(t)));
+  else if (t.estado === 'listo') {
+    g.replaceChildren(boton('Ver ▶', () => void fallar(puente.abrir(t.salidas[0].id))),
+      ...(puente.compartir ? [boton('Compartir', () => puente.compartir!(t.salidas.map(s => s.id)))] : []),
+      boton('Carpeta', () => void fallar(puente.ensenar(t.salidas[0].id))), quitar);
+    const trama = t.e.querySelector<HTMLElement>('.trama')!;
+    void ponerFoto(trama.querySelector('img')!, t.salidas[0], t.a).then(ok => { trama.hidden = !ok; }, () => {});
+  } else g.replaceChildren(boton('Reintentar', () => { t.estado = 'cola'; cola.push(t); pintar(t); void seguir(); }), quitar);
+}
+
+// ---- entrar archivos: botón, arrastrar, pegar o «Compartir» en Android ----
+async function meter(archivos: Iterable<File>) {
+  const r = await Promise.allSettled([...archivos].map(f => puente.registrar!(f)));
+  recibir(r.flatMap(x => x.status === 'fulfilled' ? [x.value] : []));
+  const mal = r.flatMap(x => x.status === 'rejected' ? [String(x.reason.message)] : []);
+  if (mal.length) avisar(...new Set(mal));
+}
+$('elegir').onclick = () => { if (puente.elegir) void puente.elegir().then(recibir, e => avisar(e.message)); else $('archivos').click(); };
+$('archivos').onchange = () => { const i = $<HTMLInputElement>('archivos'); void meter([...i.files!]); i.value = ''; };
+if (puente.registrar) {
+  let dentro = 0;
+  const soltar = (x: boolean) => { $('soltar').hidden = !x; if (!x) dentro = 0; };
+  addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dentro++; soltar(true); } });
+  addEventListener('dragleave', () => { if (--dentro <= 0) soltar(false); });
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => { e.preventDefault(); soltar(false); void meter(e.dataTransfer?.files ?? []); });
+  addEventListener('paste', e => { if (e.clipboardData?.files.length) void meter(e.clipboardData.files); });
+}
+
+async function arrancar() {
+  if (puente.movil) $('titular').innerHTML = 'Elige<br>archivos'; else $('tirador').hidden = false;
+  $<HTMLInputElement>('archivos').accept = admitidos().map(x => '.' + x.split('.').pop()).join() + ',.jpeg,.tif,.heif,.htm,.yml,.mpeg,.tgz';
+  const s = await puente.estado();
+  oficina = s.oficina;
+  const carpeta = (c: string) => { $('carpeta').firstElementChild!.textContent = `Se guarda en ${c}`; };
+  carpeta(s.carpeta);
+  $('carpeta').hidden = false;
+  $('cambiar').hidden = !puente.cambiarCarpeta;
+  $('cambiar').onclick = () => void puente.cambiarCarpeta!().then(c => { if (c) carpeta(c); });
+  $('catalogo').querySelector('tbody')!.append(...(Object.keys(NOMBRES) as Familia[]).flatMap(f => {
+    const de = admitidos().filter(x => familia(x) === f && salidas(x, oficina).length);
+    if (!de.length) return [];
+    const tr = crear('tr'), a = [...new Set(de.flatMap(x => salidas(x, oficina).flatMap(g => g.formatos)))], n = NOMBRES[f][1];
+    tr.append(crear('th', '', n[0].toUpperCase() + n.slice(1)), crear('td', '', `${de.join(' ')} → ${a.join(' ')}`));
+    return [tr];
+  }));
+  const mirar = () => void puente.compartidos?.().then(e => { if (e.length) recibir(e); });
+  (window as unknown as { mirarCompartidos: unknown }).mirarCompartidos = mirar;   // la llama Kotlin cuando llega algo con la app ya abierta
+  mirar();
+}
+void arrancar();
