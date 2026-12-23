@@ -67,9 +67,9 @@ function grupo(titulo: string, opciones: HTMLElement[]) {
 function pintarFicha(f: Familia) {
   const { sueltos, e } = tandas.get(f)!, exts = sueltos.map(s => s.de), grupos = salidasComunes(exts, oficina), form = crear('form');
   const nombre = sueltos.length === 1 ? sueltos[0].ent.nombre : `${sueltos.length} ${NOMBRES[f][1]}`;
-  const conteo = Map.groupBy(exts, x => x), anterior = new FormData(e.querySelector('form') ?? undefined);
+  const anterior = new FormData(e.querySelector('form') ?? undefined);
   const primero = (g => g.includes(anterior.get('a') as string) ? anterior.get('a') as string : g[0])(grupos.flatMap(g => g.formatos));
-  form.append(crear('h2', '', nombre), crear('p', 'datos', [...conteo].map(([x, l]) => (sueltos.length > 1 ? l.length + ' ' : '') + x.toUpperCase()).join(', ') + ' / ' + peso(sueltos.reduce((t, s) => t + s.ent.bytes, 0))));
+  form.append(crear('h2', '', nombre), crear('p', 'datos', [...new Set(exts)].map(x => (sueltos.length > 1 ? exts.filter(y => y === x).length + ' ' : '') + x.toUpperCase()).join(', ') + ' / ' + peso(sueltos.reduce((t, s) => t + s.ent.bytes, 0))));
   for (const g of grupos) form.append(grupo(g.titulo, g.formatos.map(x => opcion('a', x, x.toUpperCase(), x === primero))));
   const calidad = grupo('Calidad', [['alta', 'Alta'], ['media', 'Media'], ['ligera', 'Que pese poco']].map(([v, t]) => opcion('calidad', v, t, v === (anterior.get('calidad') ?? 'alta'))));
   const uno = crear('label', 'marca'), marca = crear('input');
