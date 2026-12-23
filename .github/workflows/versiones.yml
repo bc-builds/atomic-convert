@@ -72,11 +72,12 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get install -y -q ffmpeg poppler-utils > /dev/null
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"; IMG="system-images;android-34;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"   # si no, cada herramienta lo busca en un sitio
           yes | "$SDK/sdkmanager" emulator platform-tools "$IMG" > /dev/null
           echo no | "$SDK/avdmanager" create avd -n prueba -k "$IMG" -d pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6000 > "$RUNNER_TEMP/emulador.log" 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulador.log"; exit 1; }
           adb install android/app/build/outputs/apk/debug/app-x86_64-debug.apk
           node test/android.mjs || { adb logcat -d | grep -iE 'atomic|chromium|AndroidRuntime' | tail -80; exit 1; }
       - name: Preparar los APK

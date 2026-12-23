@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
-const HUELLA = 'bfe8a8fc511530457b528c48d77b5737527b504a3797a9bc4866aeca69c2dffa', destino = 'bin/win32/ffmpeg.exe';
+const HUELLA = '8883a3dffbd0a16cf4ef95206ea05283f78908dbfb118f73c83f4951dcc06d77', destino = 'bin/win32/ffmpeg.exe';
 if ((process.argv[2] ?? process.platform) === 'win32' && !existsSync(destino)) {
   const r = await fetch('https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-win32-x64.gz');
   if (!r.ok) throw Error(`No he podido bajar ffmpeg (${r.status})`);

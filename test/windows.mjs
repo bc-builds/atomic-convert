@@ -23,7 +23,7 @@ try {
   const inicio = { webp: 'RIFF', jpg: '\xff\xd8', avif: '\0\0\0', pdf: '%PDF', docx: 'PK', xlsx: 'PK', mp3: 'ID3', gif: 'GIF8', webm: '\x1a\x45', mkv: '\x1a\x45', epub: 'PK' };
   for (const [n, ...aes] of [['foto.png', 'webp', 'jpg', 'avif', 'pdf'], ['clip año.mp4', 'mp3', 'gif', 'webm', 'mkv'], ['nota.md', 'pdf', 'docx', 'epub'], ['tabla.csv', 'xlsx', 'pdf'], ]) for (const a of aes) {
     await p.setInputFiles('#archivos', join(M, n));
-    await p.waitForSelector('.ficha .lleno');
+    await p.waitForSelector('.ficha .lleno', { timeout: 15000 }).catch(async e => { console.log('aviso:', await p.locator('#aviso').textContent()); throw e; });
     const antes = await p.locator('.casilla').count();
     await p.evaluate(x => { const i = document.querySelector(`.ficha input[value="${x}"]`); i.click(); i.form.querySelector('.lleno').click(); }, a);
     const c = p.locator('.casilla').nth(antes);
