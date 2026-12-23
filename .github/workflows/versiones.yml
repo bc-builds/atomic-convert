@@ -66,21 +66,28 @@ jobs:
       - name: Compilar
         working-directory: android
         run: ./gradlew assembleRelease assembleDebug --console=plain -Pemulador -Pcompilacion=${{ github.run_number }}
-      - name: Probarlo en un emulador
+      - name: Preparar el emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get install -y -q ffmpeg poppler-utils > /dev/null
-          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"; IMG="system-images;android-34;google_apis;x86_64"
-          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"   # si no, cada herramienta lo busca en un sitio
-          yes | "$SDK/sdkmanager" emulator platform-tools "$IMG" > /dev/null
-          echo no | "$SDK/avdmanager" create avd -n prueba -k "$IMG" -d pixel_6
-          sed -i "/disk.dataPartition.size/d" "$ANDROID_AVD_HOME/prueba.avd/config.ini"; echo "disk.dataPartition.size=2G" >> "$ANDROID_AVD_HOME/prueba.avd/config.ini"
-          "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 2048 > "$RUNNER_TEMP/emulador.log" 2>&1 &
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulador.log"; exit 1; }
-          adb install android/app/build/outputs/apk/debug/app-x86_64-debug.apk
-          node test/android.mjs || { adb logcat -d | grep -iE 'atomic|chromium|AndroidRuntime' | tail -80; exit 1; }
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell   # hace falta sitio
+          df -h / | tail -1
+      - name: Probarlo en un emulador
+        timeout-minutes: 12
+        uses: ReactiveCircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13   # v2.9.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-x86_64-debug.apk
+            timeout -k 5 300 node test/android.mjs || (adb logcat -d | grep -iE 'atomic|chromium|AndroidRuntime' | tail -80; exit 1)
       - name: Preparar los APK
         if: steps.firma.outputs.lista == 'si'
         run: |
