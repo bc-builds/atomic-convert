@@ -75,7 +75,8 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"   # si no, cada herramienta lo busca en un sitio
           yes | "$SDK/sdkmanager" emulator platform-tools "$IMG" > /dev/null
           echo no | "$SDK/avdmanager" create avd -n prueba -k "$IMG" -d pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6000 > "$RUNNER_TEMP/emulador.log" 2>&1 &
+          sed -i "/disk.dataPartition.size/d" "$ANDROID_AVD_HOME/prueba.avd/config.ini"; echo "disk.dataPartition.size=2G" >> "$ANDROID_AVD_HOME/prueba.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 2048 > "$RUNNER_TEMP/emulador.log" 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulador.log"; exit 1; }
           adb install android/app/build/outputs/apk/debug/app-x86_64-debug.apk
