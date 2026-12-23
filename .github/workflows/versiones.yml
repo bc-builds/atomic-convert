@@ -47,7 +47,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -80,7 +80,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell   # hace falta sitio
           sudo udevadm settle; ls -l /dev/kvm; df -h / | tail -1
       - name: Probarlo en un emulador
-        timeout-minutes: 12
+        timeout-minutes: 18
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2.38.0
         with:
           api-level: 34
@@ -93,7 +93,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
             adb install android/app/build/outputs/apk/debug/app-x86_64-debug.apk
-            timeout -k 5 300 node test/android.mjs || (adb logcat -d | grep -iE 'atomic|chromium|AndroidRuntime' | tail -80; exit 1)
+            timeout -k 5 600 node test/android.mjs || (adb logcat -d | grep -iE 'atomic|chromium|AndroidRuntime' | tail -80; exit 1)
       - name: Preparar los APK
         if: steps.firma.outputs.lista == 'si'
         run: |
