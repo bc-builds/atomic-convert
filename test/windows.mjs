@@ -1,4 +1,4 @@
-// Abre la app ya instalada (APP) y convierte unas cuantas cosas. Lo lanza GitHub Actions en Windows; también vale con APP=electron en Linux
+// Abre la app ya instalada (APP) y convierte unas cuantas cosas. Lo lanza GitHub Actions en Windows; en Linux vale con APP=electron ARGUMENTOS=.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ execFileSync(ff, ['-v', 'error', ...video.slice(0, 4), '-frames:v', '1', join(M,
 writeFileSync(join(M, 'nota.md'), '# Otoño\n\nHola **Núñez**\n\n- uno\n- dos\n');
 writeFileSync(join(M, 'tabla.csv'), 'Código;Nombre\n00123;Peña\n');
 
-const app = await _electron.launch({ executablePath: process.env.APP, args: process.env.ARGS?.split(' ') ?? [], env: { ...process.env, ATOMIC_CONVERT_CARPETA: salida } });
+const app = await _electron.launch({ executablePath: process.env.APP, args: process.env.ARGUMENTOS?.split(' ') ?? [], env: { ...process.env, ATOMIC_CONVERT_CARPETA: salida } });
 try {
   const p = await app.firstWindow();
   p.on('console', m => { if (m.type() === 'error') console.log('consola:', m.text().slice(0, 300)); });

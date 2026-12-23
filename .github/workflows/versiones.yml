@@ -101,4 +101,5 @@ jobs:
         with: { path: listo, merge-multiple: true }
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$VERSION" listo/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Atomic Convert $VERSION" --notes "Windows: descarga el .exe y ábrelo. Android: el APK arm64-v8a es el de casi todos los móviles."
+        run: |
+          gh release create "v$VERSION" listo/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Atomic Convert $VERSION" --notes "Windows: descarga el .exe y ábrelo. Android: el APK arm64-v8a es el de casi todos los móviles."
