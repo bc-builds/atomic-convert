@@ -1,6 +1,7 @@
 // En un emulador con la app ya instalada: le comparte archivos como haría la galería, convierte y mira lo que queda en Descargas
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +27,9 @@ const compartir = (n, tipo) => {
   const u = 'content://media/external/file/' + ids[n];
   adb('shell', `am start -W -n app.atomicconvert/.MainActivity -a android.intent.action.SEND -d ${u} -t ${tipo} --eu android.intent.extra.STREAM ${u} --grant-read-uri-permission`);
 };
+// hace de GitHub: la app tiene que avisar de esta versión
+const github = createServer((q, s) => s.end(q.url === `/repos/${process.env.GITHUB_REPOSITORY}/releases/latest`
+  ? JSON.stringify({ tag_name: 'v0.2.0', assets: ['arm64-v8a', 'x86_64'].map(a => ({ name: `Atomic-Convert-0.2.0-${a}.apk`, browser_download_url: `https://github.com/${a}.apk` })) }) : '{}')).listen(8124);
 const [movil] = await _android.devices();
 let p;
 for (const [n, tipo, ...aes] of muestras) for (const a of aes) {
@@ -53,4 +57,10 @@ for (const a of ['mp3', 'webm', 'mkv']) {
 assert.match(sh('pdftotext', join(D, 'nota.pdf'), '-'), /Otoño en Núñez/);
 assert.match(readFileSync(join(D, 'nota.txt'), 'utf8'), /Otoño en Núñez/);
 assert.match(sh('file', join(D, 'foto.webp')), /320x240/);
+await p.waitForSelector('#novedad:not([hidden])');
+assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 0.2.0');
+assert.equal(await p.evaluate(() => new Promise(r => { window._r = window.responder; window.responder = (n, x) => n === 9999 ? r(x.datos.url) : window._r(n, x); Nativo.pedir(9999, 'novedad', '{}'); })), 'https://github.com/x86_64.apk');
+assert.equal(await p.evaluate(() => fetch('https://github.com/').then(r => r.status, () => 'sin red')), 'sin red');   // la interfaz no sale a internet
+console.log('Avisa de la versión nueva');
 await movil.close();
+github.close();

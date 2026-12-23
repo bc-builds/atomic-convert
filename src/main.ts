@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { mkdir, mkdtemp, open, readdir, readFile, rename, copyFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { instalar, novedad, vigilar } from './actualizar';
 
 const UI = join(__dirname, 'ui');
 const win = process.platform === 'win32';
@@ -72,6 +73,8 @@ function correr(prog: string, args: string[], alSalir?: (s: string) => void): Pr
 
 const acciones: Record<string, (...d: any[]) => unknown> = {
   estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice() }),
+  novedad: () => novedad,
+  actualizar: () => instalar(),
   registrar: (r: string) => apuntar(r),
   async pegado(nombre: string, datos: Uint8Array) {
     const r = await hueco(temporal(), nombre || 'pegado.png');
@@ -162,5 +165,6 @@ app.whenReady().then(() => {
   ventana.webContents.on('will-navigate', e => e.preventDefault());
   void ventana.loadURL('app://ui/index.html');
   ventana.on('closed', () => { ventana = null; app.quit(); });
+  vigilar();
 });
 app.on('quit', () => { proceso?.kill('SIGKILL'); rmSync(temporal(), { recursive: true, force: true }); });

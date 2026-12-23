@@ -35,7 +35,7 @@ Necesitas Node.js 22 o más nuevo. En Mac y Linux, también ffmpeg.
 
 ## Android
 
-Android 10 o más nuevo. Desde cualquier app: **Compartir → Atomic Convert**. La app no pide permiso de internet.
+Android 10 o más nuevo. Desde cualquier app: **Compartir → Atomic Convert**. Solo usa internet para mirar si hay versión nueva; tus archivos no salen del móvil.
 
     npm install && npm run build
     cd android && ./gradlew assembleRelease
@@ -47,6 +47,8 @@ Para firmar siempre con la misma clave, crea `android/firma.properties` con `arc
 Con cada cambio en `main`, GitHub Actions (`.github/workflows/versiones.yml`) compila las dos apps, las prueba (la de Windows instalada
 de verdad, la de Android en un emulador) y publica una versión en **Releases**. Si algo falla, no publica.
 El APK solo se publica si existe el secreto `FIRMA`: el zip con `firma.properties` y el `.jks`, en base64, igual que en Atomic Download.
+
+La de Windows baja la versión nueva por detrás y la instala al cerrarla. La de Android avisa y abre la descarga. Las dos solo si el repositorio es público.
 
 ## Por dentro
 

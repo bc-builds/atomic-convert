@@ -4,6 +4,10 @@ export interface Salida { id: string; nombre: string; bytes: number }
 export interface Puente {
   movil: boolean;
   estado(): Promise<{ carpeta: string; oficina: boolean }>;
+  /** La versión nueva, si la hay. En el ordenador contesta cuando ya está bajada */
+  novedad(): Promise<{ version: string; url?: string } | null>;
+  /** La instala (ordenador) o abre su descarga (Android) */
+  actualizar(url?: string): void;
   leer(id: string): Promise<Uint8Array>;
   guardar(subcarpeta: string, nombre: string, datos: Uint8Array): Promise<Salida>;
   /** Lo que ffmpeg cuenta de un archivo, en crudo */
@@ -29,6 +33,7 @@ interface Kotlin {
   trozo(salida: string, base64: string): boolean;
   cancelar(): void;
   compartir(ids: string): void;
+  actualizar(url: string): void;
   trabajando(quedan: number): void;
 }
 declare global { interface Window { Nativo?: Kotlin; ordenador?: Puente; responder?: unknown; avance?: unknown } }
@@ -49,6 +54,8 @@ function android(k: Kotlin): Puente {
   return {
     movil: true,
     estado: () => pedir('estado'),
+    novedad: () => pedir('novedad'),
+    actualizar: url => k.actualizar(url!),
     async leer(id) {
       const r = await fetch('/entrada/' + id);
       if (!r.ok) throw Error('No puedo leer el archivo. ¿Sigue donde estaba?');

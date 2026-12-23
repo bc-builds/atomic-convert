@@ -45,6 +45,7 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.blockNetworkLoads = true
             settings.textZoom = 100
             // que Android no lo mate por ir en segundo plano: es quien convierte
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
@@ -158,6 +159,7 @@ class MainActivity : Activity() {
             responder(n) {
                 when (que) {
                     "estado" -> JSONObject().put("carpeta", "Descargas/Atomic Convert").put("oficina", false)
+                    "novedad" -> Novedad.buscar()
                     "compartidos" -> lista(synchronized(llegados) { llegados.toList().also { llegados.clear() } })
                     "crear" -> motor.crear()
                     "publicar" -> motor.publicar(d.getString("salida"), d.getString("subcarpeta"), d.getString("nombre"))
@@ -175,6 +177,16 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun cancelar() = motor.cancelar()
+
+        /** Abre en el navegador la descarga de la versión nueva. */
+        @JavascriptInterface
+        fun actualizar(url: String) = runOnUiThread {
+            if (url.startsWith(Novedad.WEB)) try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this@MainActivity, "No tienes navegador", Toast.LENGTH_LONG).show()
+            }
+        }
 
         @JavascriptInterface
         fun compartir(ids: String) = runOnUiThread {

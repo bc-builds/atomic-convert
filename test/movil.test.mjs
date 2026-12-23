@@ -15,6 +15,7 @@ let nav, p, elegidos = [];
 const apuntar = (ruta, nombre) => { const id = 'a' + archivos.size; archivos.set(id, ruta); return { id, nombre, bytes: statSync(ruta).size }; };
 const hacer = {
   estado: () => ({ carpeta: 'Descargas/Atomic Convert', oficina: false }), compartidos: () => [], elegir: () => elegidos.map(n => apuntar(join(M, n), n)),
+  novedad: () => ({ version: '9.9.9', url: 'https://github.com/x.apk' }),
   crear: () => { const s = 's' + Math.random().toString(36).slice(2); writeFileSync(join(salida, s), ''); return s; },
   publicar: d => { const f = join(salida, d.nombre); writeFileSync(f, readFileSync(join(salida, d.salida))); return apuntar(f, d.nombre); },
 };
@@ -34,7 +35,7 @@ before(async () => {
   await p.exposeFunction('_trozo', (s, b) => appendFileSync(join(salida, s), Buffer.from(b, 'base64')));
   await p.addInitScript(() => {
     let cola = Promise.resolve();
-    window.Nativo = { pedir: (n, que, d) => { cola = cola.then(async () => window.responder(n, await window._pedir(que, d))); }, trozo: (s, b) => { cola = cola.then(() => window._trozo(s, b)); return true; }, cancelar() {}, compartir() {}, trabajando() {} };
+    window.Nativo = { pedir: (n, que, d) => { cola = cola.then(async () => window.responder(n, await window._pedir(que, d))); }, trozo: (s, b) => { cola = cola.then(() => window._trozo(s, b)); return true; }, actualizar(u) { window._url = u; }, cancelar() {}, compartir() {}, trabajando() {} };
   });
   await p.goto(O + '/');
   await p.waitForSelector('#carpeta:not([hidden])');
@@ -61,5 +62,10 @@ for (const n of ['doc.docx', 'doc.odt', 'doc.md', 'doc.html', 'doc.epub', 'nota.
 for (const [n, a] of [['doc.pdf', 'jpg'], ['doc.pdf', 'txt'], ['doc.pdf', 'docx'], ['dibujo.svg', 'png'], ['foto.psd', 'png'], ['foto.jpg', 'avif'], ['escaneo.tif', 'pdf'], ['pack.zip', '7z'], ['pack.tar.gz', 'zip'],
   ['letra.ttf', 'woff2'], ['datos.json', 'yaml'], ['datos.xml', 'json'], ['tabla.ods', 'csv'], ['sub.srt', 'vtt'], ['doc.docx', 'epub'], ['doc.epub', 'md']])
   test(`${n} → ${a}`, async () => assert.match(await convertir([n], a), /^Guardado/));
+test('avisa de la versión nueva', async () => {
+  assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 9.9.9');
+  await p.click('#novedad button');
+  assert.equal(await p.evaluate(() => window._url), 'https://github.com/x.apk');
+});
 test('un pptx avisa de que va en el ordenador', async () => { elegidos = ['charla.pptx']; await p.click('#elegir'); await p.waitForSelector('#aviso:not([hidden])'); assert.match(await p.innerText('#aviso'), /solo va en el ordenador/); });
 test('sigue sin salirse', async () => { assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'movil-fin.png'), fullPage: true }); });

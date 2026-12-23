@@ -11,6 +11,8 @@ const pedir = async (que: string, ...datos: unknown[]) => {
 contextBridge.exposeInMainWorld('ordenador', {
   movil: false,
   estado: () => pedir('estado'),
+  novedad: () => pedir('novedad'),
+  actualizar: () => { void pedir('actualizar'); },
   registrar: async (f: File) => {
     const ruta = webUtils.getPathForFile(f);
     return ruta ? pedir('registrar', ruta) : pedir('pegado', f.name, new Uint8Array(await f.arrayBuffer()));   // pegado: no está en disco

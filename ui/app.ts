@@ -226,5 +226,13 @@ async function arrancar() {
   const mirar = () => void puente.compartidos?.().then(e => { if (e.length) recibir(e); });
   (window as unknown as { mirarCompartidos: unknown }).mirarCompartidos = mirar;   // la llama Kotlin cuando llega algo con la app ya abierta
   mirar();
+  const n = await puente.novedad().catch(() => null);
+  if (!n) return;
+  $('novedad').firstElementChild!.textContent = puente.movil ? `Hay versión nueva: ${n.version}` : `Versión ${n.version} lista. Se instala al cerrar la app.`;
+  $('novedad').lastElementChild!.replaceWith(boton(puente.movil ? 'Descargar' : 'Reiniciar ahora', () => {
+    if (!puente.movil && enMarcha) return avisar('Espera a que acabe la conversión y vuelve a darle');
+    puente.actualizar(n.url);
+  }));
+  $('novedad').hidden = false;
 }
 void arrancar();
