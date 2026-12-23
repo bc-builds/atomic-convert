@@ -19,7 +19,9 @@ const hacer = {
   publicar: d => { const f = join(salida, d.nombre); writeFileSync(f, readFileSync(join(salida, d.salida))); return apuntar(f, d.nombre); },
 };
 before(async () => {
-  nav = await chromium.launch({ executablePath: existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined });
+  nav = await chromium.launch(process.env.NAVEGADOR   // un Chrome viejo, como el WebView de los móviles que no se actualizan
+    ? { executablePath: process.env.NAVEGADOR, args: ['--no-sandbox', '--headless=new'], headless: false }
+    : { executablePath: existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined });
   p = await nav.newPage({ viewport: { width: 393, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   p.on('console', m => { if (m.type() === 'error') console.log('   consola:', m.text().slice(0, 300)); });
   await p.route('**', r => {
@@ -56,5 +58,8 @@ test('foto → webp llega entera', async () => { assert.match(await convertir(['
 test('foto → bmp (varios trozos) llega entera', async () => { assert.match(await convertir(['foto.jpg'], 'bmp'), /^Guardado/); assert.match(execFileSync('identify', [join(salida, 'foto.bmp')], { encoding: 'utf8' }), /640x427/); });
 for (const n of ['doc.docx', 'doc.odt', 'doc.md', 'doc.html', 'doc.epub', 'nota.txt', 'tabla.xlsx', 'tabla.csv'])
   test(`${n} → pdf`, async () => { assert.match(await convertir([n], 'pdf'), /^Guardado/); assert.match(texto(n.replace(/\.\w+$/, '.pdf')), n.startsWith('doc') ? /otoño[^]*Núñez[^]*Café\s+1,20[^]*Segundo/ : n.startsWith('nota') ? /línea con ñ/ : /123\s+Peña/); });
+for (const [n, a] of [['doc.pdf', 'jpg'], ['doc.pdf', 'txt'], ['doc.pdf', 'docx'], ['dibujo.svg', 'png'], ['foto.psd', 'png'], ['foto.jpg', 'avif'], ['escaneo.tif', 'pdf'], ['pack.zip', '7z'], ['pack.tar.gz', 'zip'],
+  ['letra.ttf', 'woff2'], ['datos.json', 'yaml'], ['datos.xml', 'json'], ['tabla.ods', 'csv'], ['sub.srt', 'vtt'], ['doc.docx', 'epub'], ['doc.epub', 'md']])
+  test(`${n} → ${a}`, async () => assert.match(await convertir([n], a), /^Guardado/));
 test('un pptx avisa de que va en el ordenador', async () => { elegidos = ['charla.pptx']; await p.click('#elegir'); await p.waitForSelector('#aviso:not([hidden])'); assert.match(await p.innerText('#aviso'), /solo va en el ordenador/); });
 test('sigue sin salirse', async () => { assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'movil-fin.png'), fullPage: true }); });

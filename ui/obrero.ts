@@ -1,3 +1,4 @@
+import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo más nuevo de JavaScript
 // Lo pesado (imágenes, comprimidos, fuentes) va en un hilo aparte para que la pantalla no se congele
 import { AlphaAction, ColorSpace, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickReadSettings, type IMagickImage } from '@imagemagick/magick-wasm';
 import SevenZip from '7z-wasm';

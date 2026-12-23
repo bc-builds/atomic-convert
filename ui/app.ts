@@ -1,3 +1,4 @@
+import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo más nuevo de JavaScript
 import { admitidos, conCalidad, extension, familia, NOMBRES, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
 import { convertir, juntar } from './motores';
 import { pararObrero, type Trabajo as Encargo } from './motores/comun';
