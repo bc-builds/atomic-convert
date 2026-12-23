@@ -42,6 +42,12 @@ Android 10 o más nuevo. Desde cualquier app: **Compartir → Atomic Convert**. 
 
 Para firmar siempre con la misma clave, crea `android/firma.properties` con `archivo`, `alias` y `clave`. No subas nunca ese archivo ni el `.jks`.
 
+## Versiones automáticas
+
+Con cada cambio en `main`, GitHub Actions (`.github/workflows/versiones.yml`) compila las dos apps, las prueba (la de Windows instalada
+de verdad, la de Android en un emulador) y publica una versión en **Releases**. Si algo falla, no publica.
+El APK solo se publica si existe el secreto `FIRMA`: el zip con `firma.properties` y el `.jks`, en base64, igual que en Atomic Download.
+
 ## Por dentro
 
 - `ui/formatos.ts`: qué se convierte en qué. Todo lo que se ofrece sale de ahí.

@@ -39,6 +39,7 @@ class MainActivity : Activity() {
         super.onCreate(estado)
         motor = Motor(applicationContext)
         if (estado == null) recoger(intent)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)   // para test/android.mjs
         web = WebView(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             settings.javaScriptEnabled = true

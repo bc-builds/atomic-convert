@@ -17,9 +17,12 @@ android {
         applicationId = "app.atomicconvert"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // GitHub Actions pone su número: 0.1.1, 0.1.2… Las compiladas a mano son 0.1.0
+        val compilacion = (findProperty("compilacion") as String?)?.toInt() ?: 0
+        versionCode = 1000 + compilacion
+        versionName = "0.1.$compilacion"
     }
+    buildFeatures.buildConfig = true
     // La interfaz es la misma que la del ordenador. Antes hay que montarla: npm run build
     sourceSets["main"].assets.srcDirs("../../dist/ui")
 
@@ -27,6 +30,7 @@ android {
         isEnable = true
         reset()
         include("arm64-v8a", "armeabi-v7a")
+        if (hasProperty("emulador")) include("x86_64")   // solo para la prueba de GitHub Actions
         isUniversalApk = false
     }
     // ffmpeg es un ejecutable: tiene que quedar extraído en disco

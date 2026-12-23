@@ -1,0 +1,104 @@
+name: Versiones
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: versiones-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run tipos
+      - run: npm version $env:VERSION --no-git-tag-version --allow-same-version
+      - run: npm run dist -- --publish never
+      - name: Instalarlo
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem salida/*.exe).FullName -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Atomic Convert.exe' | Select-Object -First 1
+          if (-not $app) { throw 'No se ha instalado' }
+          "APP=$($app.FullName)" >> $env:GITHUB_ENV
+      - name: Abrirlo y convertir
+        run: node test/windows.mjs
+      - uses: actions/upload-artifact@v6
+        with: { name: windows, path: salida/*.exe, if-no-files-found: error, retention-days: 3 }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - run: npm ci && npm run build
+      - name: Preparar la firma
+        id: firma
+        env:
+          FIRMA: ${{ secrets.FIRMA }}
+        run: |
+          if [ -z "$FIRMA" ]; then
+            echo "::warning::Falta el secreto FIRMA: el APK se compila y se prueba, pero no se publica."
+            exit 0
+          fi
+          printf %s "$FIRMA" | base64 -d > "$RUNNER_TEMP/firma.zip"
+          unzip -q "$RUNNER_TEMP/firma.zip" -d android
+          rm "$RUNNER_TEMP/firma.zip"
+          test -f android/firma.properties
+          echo "lista=si" >> "$GITHUB_OUTPUT"
+      - name: Compilar
+        working-directory: android
+        run: ./gradlew assembleRelease assembleDebug --console=plain -Pemulador -Pcompilacion=${{ github.run_number }}
+      - name: Probarlo en un emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q ffmpeg poppler-utils > /dev/null
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"; IMG="system-images;android-34;google_apis;x86_64"
+          yes | "$SDK/sdkmanager" emulator platform-tools "$IMG" > /dev/null
+          echo no | "$SDK/avdmanager" create avd -n prueba -k "$IMG" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6000 > "$RUNNER_TEMP/emulador.log" 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb install android/app/build/outputs/apk/debug/app-x86_64-debug.apk
+          node test/android.mjs || { adb logcat -d | grep -iE 'atomic|chromium|AndroidRuntime' | tail -80; exit 1; }
+      - name: Preparar los APK
+        if: steps.firma.outputs.lista == 'si'
+        run: |
+          mkdir apk
+          for abi in arm64-v8a armeabi-v7a; do
+            cp "android/app/build/outputs/apk/release/app-$abi-release.apk" "apk/Atomic-Convert-$VERSION-$abi.apk"
+          done
+      - uses: actions/upload-artifact@v6
+        if: steps.firma.outputs.lista == 'si'
+        with: { name: android, path: apk/*.apk, if-no-files-found: error, retention-days: 3 }
+
+  publicar:
+    needs: [windows, android]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { path: listo, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" listo/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Atomic Convert $VERSION" --notes "Windows: descarga el .exe y ábrelo. Android: el APK arm64-v8a es el de casi todos los móviles."
