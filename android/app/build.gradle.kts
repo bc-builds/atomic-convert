@@ -17,10 +17,10 @@ android {
         applicationId = "app.atomicconvert"
         minSdk = 29
         targetSdk = 34
-        // GitHub Actions pone su número: 0.1.1, 0.1.2… Las compiladas a mano son 0.1.0
+        // GitHub Actions pone su número: 0.2.1, 0.2.2… Las compiladas a mano son 0.2.0
         val compilacion = (findProperty("compilacion") as String?)?.toInt() ?: 0
-        versionCode = 1000 + compilacion
-        versionName = "0.1.$compilacion"
+        versionCode = 2000 + compilacion
+        versionName = "0.2.$compilacion"
         // Dónde mirar si hay versión nueva. Sin repositorio no mira
         buildConfigField("String", "REPOSITORIO", "\"${findProperty("repositorio") ?: ""}\"")
         buildConfigField("String", "API", "\"https://api.github.com\"")

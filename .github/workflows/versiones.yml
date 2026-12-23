@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: 0.1.${{ github.run_number }}
+  VERSION: 0.2.${{ github.run_number }}
 
 jobs:
   windows:

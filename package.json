@@ -1,7 +1,7 @@
 {
   "name": "atomic-convert",
   "productName": "Atomic Convert",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Convierte archivos de un formato a otro sin subirlos a ningún sitio",
   "author": "bc-builds",
   "private": true,
