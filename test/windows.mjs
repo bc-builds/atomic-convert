@@ -52,7 +52,7 @@ try {
   await p.waitForTimeout(500);
   await llegan('Abierta dos veces más', '2 imágenes');
   if (process.platform === 'win32') {   // el clic derecho de verdad, por el Explorador
-    execFileSync('pwsh', ['-NoProfile', '-File', join(import.meta.dirname, 'clic-derecho.ps1'), M], { stdio: 'inherit', timeout: 60000 });
+    execFileSync('pwsh', ['-NoProfile', '-File', join(import.meta.dirname, 'clic-derecho.ps1'), M], { stdio: 'inherit', timeout: 60000, env: { ...process.env, ATOMIC_CONVERT_DATOS: datos } });
     await llegan('Clic derecho', '2 imágenes');
   }
   assert.ok(!await p.isVisible('#nuevo'));   // recién instalada: nada que contar
