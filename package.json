@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "description": "Convierte archivos de un formato a otro sin subirlos a ningún sitio",
   "author": "bc-builds",
+  "license": "GPL-3.0-only",
   "private": true,
   "main": "dist/main.js",
   "scripts": {

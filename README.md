@@ -64,3 +64,8 @@ La de Windows baja la versión nueva por detrás y la instala al cerrarla. La de
 ## Créditos
 
 FFmpeg (GPL), ImageMagick, 7-Zip, PDF.js, Mammoth, SheetJS, docx, pdfmake, [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) por el ffmpeg de Android, y la fuente JetBrains Mono (OFL).
+
+## Licencia
+
+[GPL-3.0](LICENSE): puedes usarla, cambiarla y compartirla. Si repartes una versión tuya, comparte también su código con esta misma licencia.
+Lo hecho por otros conserva la suya. En 7-Zip (LGPL), la parte que abre RAR no se puede usar para hacer un compresor de RAR.
