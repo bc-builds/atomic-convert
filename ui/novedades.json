@@ -1,5 +1,12 @@
 [
   {
+    "n": 2,
+    "pc": [
+      "Arreglado: cerrar la app con una conversión a medias podía dejarla colgada.",
+      "Si una versión nueva falla dos veces al instalarse, deja de insistir."
+    ]
+  },
+  {
     "n": 1,
     "pc": [
       "Tamaño máximo: pide que un vídeo, foto o audio no pase de 10 MB, o de lo que quieras.",
