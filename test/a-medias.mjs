@@ -16,4 +16,7 @@ await p.evaluate(() => { const i = document.querySelector('.ficha input[value=we
 await p.waitForTimeout(3000);
 await p.click('#novedad button');
 await p.locator('#aviso', { hasText: 'Espera a que acabe' }).waitFor();
-await app.close();
+const proceso = app.process();
+const cerrada = await Promise.race([app.close().then(() => true), new Promise(r => setTimeout(r, 20000, false))]);
+if (!cerrada) { execFileSync('taskkill', ['/PID', String(proceso.pid), '/T', '/F']); console.log('MAL: no se cierra con una conversión a medias'); process.exit(1); }
+

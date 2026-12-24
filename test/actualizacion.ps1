@@ -30,7 +30,7 @@ function Usar($texto) {
   if ((Veces $texto) -le $antes) { throw "El registro no dice: $texto" }
   Start-Sleep 3
   $p.Refresh(); [void]$p.CloseMainWindow()
-  if (-not $p.WaitForExit(20000)) { throw 'No se ha cerrado' }
+  if (-not $p.WaitForExit(20000)) { Stop-Process $p -Force; throw 'No se ha cerrado' }
 }
 function Abiertas { @(Get-Process | Where-Object Path -eq $app).Count }
 

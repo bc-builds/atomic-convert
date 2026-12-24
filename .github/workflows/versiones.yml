@@ -37,6 +37,7 @@ jobs:
       - name: Abrirlo y convertir
         run: node test/windows.mjs
       - name: Actualizar de una versión vieja a esta, y con versiones que fallan
+        timeout-minutes: 12
         shell: pwsh
         run: |
           npx electron-builder --win --publish never "-c.extraMetadata.version=0.0.1" "-c.directories.output=vieja" "-c.compression=store"

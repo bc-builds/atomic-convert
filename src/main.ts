@@ -195,6 +195,7 @@ app.whenReady().then(() => {
 });
 app.on('quit', () => {
   proceso?.kill('SIGKILL');
-  rmSync(temporal(), { recursive: true, force: true });
+  // Windows tarda un poco en soltar lo que tenía abierto ffmpeg; un error aquí dejaría la app sin cerrar
+  try { rmSync(temporal(), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (e) { console.error(e); }
   instalarAlCerrar(apagando ? 'Windows se está apagando' : quedan ? 'había una conversión a medias' : '');
 });
