@@ -71,7 +71,8 @@
     },
     "nsis": {
       "artifactName": "Atomic-Convert-Instalador-${version}.exe",
-      "include": "dist/menu.nsh"
+      "include": "dist/menu.nsh",
+      "packElevateHelper": false
     },
     "releaseInfo": {
       "releaseNotesFile": "ui/novedades.json"

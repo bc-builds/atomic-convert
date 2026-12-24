@@ -249,8 +249,9 @@ async function arrancar() {
     avisar(await (puente.buscar?.() ?? mirarVersion()).catch(e => (e as Error).message));
     buscar.disabled = false;
   };
-  void mirarVersion().catch(() => {});   // sin internet no pasa nada: se vuelve a mirar luego
-  if (puente.movil) setInterval(() => void mirarVersion().catch(() => {}), 3_600_000);
+  const HORA = 3_600_000, otra = () => void mirarVersion().then(() => 6 * HORA, () => HORA / 6).then(espera => { if (puente.movil) setTimeout(otra, espera); });
+  otra();   // en el ordenador, quien insiste es src/actualizar.ts
+  puente.alHaberVersion?.(() => void mirarVersion());
 }
 
 // ---- versión nueva: se baja por detrás, sin gastar datos sin permiso, y se instala cuando tú digas ----
@@ -270,11 +271,11 @@ async function bajarVersion(n: Nueva, alAvanzar: Avance = () => {}) {
 }
 function pintarVersion(n: Nueva) {
   const lista = n.lista || !puente.bajar;
-  $('novedad').querySelector('p')!.textContent = !lista ? `Hay versión nueva: ${n.version} (${peso(n.bytes ?? 0)})` : `Versión ${n.version} lista.${puente.movil ? '' : ' Se instala al cerrar la app.'}`;
-  const b = boton(!lista ? 'Descargar' : puente.movil ? 'Instalar' : 'Reiniciar ahora', () => {
+  $('novedad').querySelector('p')!.textContent = !lista ? `Hay versión nueva: ${n.version} (${peso(n.bytes ?? 0)})` : puente.movil ? `Versión ${n.version} lista.` : `Hay versión nueva: ${n.version}${n.sola ? '. Se instala sola al cerrar' : ''}`;
+  const b = boton(!lista ? 'Descargar' : puente.movil ? 'Instalar' : 'Actualizar', () => {
     if (lista && (enMarcha || cola.length)) return avisar('Espera a que acabe la conversión y vuelve a darle');
-    b.disabled = !lista;
-    (lista ? puente.actualizar() : bajarVersion(n, p => { b.textContent = `Bajando ${p} %`; })).catch(e => avisar((e as Error).message));
+    b.disabled = !lista || !puente.movil;
+    (lista ? puente.actualizar().finally(() => { b.disabled = false; }) : bajarVersion(n, p => { b.textContent = `Bajando ${p} %`; })).catch(e => avisar((e as Error).message));
   });
   $('novedad').querySelector('button')!.replaceWith(b);
   try {

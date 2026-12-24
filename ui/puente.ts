@@ -1,15 +1,17 @@
 // Lo que la interfaz le pide al aparato. En el ordenador responde Electron (src/preload.ts); en Android, Kotlin.
 export interface Entrada { id: string; nombre: string; bytes: number }
 export interface Salida { id: string; nombre: string; bytes: number }
-/** `notas` es su novedades.json; `conDatos`, que esta conexión se paga */
-export interface Nueva { version: string; notas?: string; lista?: boolean; bytes?: number; conDatos?: boolean }
+/** `notas` es su novedades.json; `sola`, que se instala al cerrar; `conDatos`, que esta conexión se paga */
+export interface Nueva { version: string; notas?: string; sola?: boolean; lista?: boolean; bytes?: number; conDatos?: boolean }
 export type Avance = (segundos: number, pasada: number) => void;
 export interface Puente {
   movil: boolean;
   /** `usada`: ya estaba instalada de antes, así que esta versión es una actualización */
   estado(): Promise<{ carpeta: string; oficina: boolean; usada: boolean; version: string }>;
-  /** La versión nueva, si la hay. En el ordenador se baja sola y contesta cuando ya está; en Android, según `lista`, puede faltar `bajar` */
+  /** La versión nueva, si la hay. En el ordenador ya viene bajada; en Android, según `lista`, puede faltar `bajar` */
   novedad(): Promise<Nueva | null>;
+  /** Solo ordenador: hay algo nuevo en `novedad` */
+  alHaberVersion?(f: () => void): void;
   bajar?(avance: Avance): Promise<void>;
   /** Solo ordenador: mira ahora mismo y cuenta lo que hay */
   buscar?(): Promise<string>;

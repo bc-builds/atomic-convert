@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { mkdir, mkdtemp, open, readdir, readFile, rename, copyFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buscar, instalar, novedad, vigilar, yaUsada } from './actualizar';
+import { buscar, instalar, instalarAlCerrar, novedad, vigilar, yaUsada } from './actualizar';
 
 const UI = join(__dirname, 'ui');
 const win = process.platform === 'win32';
@@ -18,6 +18,7 @@ app.commandLine.appendSwitch('disable-component-update');   // Chromium no baja 
 app.setAppUserModelId('app.atomicconvert');
 if (process.env.ATOMIC_CONVERT_DATOS) app.setPath('userData', process.env.ATOMIC_CONVERT_DATOS);
 const usada = yaUsada();
+let quedan = 0, apagando = false;   // conversiones a medias, y Windows cerrándose
 
 // Con el clic derecho Windows abre la app una vez por archivo: las de más le pasan el suyo a la primera y se cierran
 const esArchivo = (r: string) => { try { return isAbsolute(r) && statSync(r).isFile(); } catch { return false; } };
@@ -85,9 +86,13 @@ function correr(prog: string, args: string[], alSalir?: (s: string) => void): Pr
 
 const acciones: Record<string, (...d: any[]) => unknown> = {
   estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice(), usada, version: app.getVersion() }),
-  novedad: () => novedad,
+  novedad: () => novedad(),
+  trabajando: (n: number) => { quedan = n; },
   buscar: () => buscar().catch(() => { throw new Aviso('No he podido mirar si hay versión nueva. Revisa tu conexión y prueba otra vez.'); }),
-  actualizar: () => instalar(),
+  async actualizar() {
+    if (quedan) throw new Aviso('Espera a que acabe la conversión y vuelve a darle');
+    await instalar().catch(() => { throw new Aviso('No he podido poner la versión nueva. Prueba más tarde.'); });
+  },
   compartidos: async () => (await Promise.allSettled(llegados.splice(0).map(apuntar))).flatMap(x => x.status === 'fulfilled' ? [x.value] : []),
   registrar: (r: string) => apuntar(r),
   async pegado(nombre: string, datos: Uint8Array) {
@@ -185,6 +190,11 @@ app.whenReady().then(() => {
   ventana.webContents.on('will-navigate', e => e.preventDefault());
   void ventana.loadURL('app://ui/index.html');
   ventana.on('closed', () => { ventana = null; app.quit(); });
-  vigilar();
+  for (const e of ['query-session-end', 'session-end'] as const) ventana.on(e as 'session-end', () => { apagando = true; });
+  vigilar(() => ventana?.webContents.send('version'));
 });
-app.on('quit', () => { proceso?.kill('SIGKILL'); rmSync(temporal(), { recursive: true, force: true }); });
+app.on('quit', () => {
+  proceso?.kill('SIGKILL');
+  rmSync(temporal(), { recursive: true, force: true });
+  instalarAlCerrar(apagando ? 'Windows se está apagando' : quedan ? 'había una conversión a medias' : '');
+});
