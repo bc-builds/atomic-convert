@@ -10,7 +10,7 @@ export type Avance = (segundos: number, pasada: number) => void;
 export interface Puente {
   movil: boolean;
   /** `usada`: ya estaba instalada de antes, así que esta versión es una actualización */
-  estado(): Promise<{ carpeta: string; oficina: boolean; usada: boolean; version: string }>;
+  estado(): Promise<{ carpeta: string; oficina: boolean; usada: boolean; version: string; /** Está Atomic Player */ player: boolean }>;
   /** La versión nueva, si la hay. En el ordenador ya viene bajada; en Android, según `lista`, puede faltar `bajar` */
   novedad(): Promise<Nueva | null>;
   /** Solo ordenador: hay algo nuevo en `novedad` */
@@ -28,6 +28,7 @@ export interface Puente {
   ffmpeg(id: string, pasadas: string[][], nombre: string, tope: number, corte: Trozo | null, avance: Avance): Promise<Salida | { sobra: number }>;
   cancelar(): void;
   abrir(id: string): Promise<void>;
+  enPlayer(id: string): Promise<void>;
   ensenar(id: string): Promise<void>;
   /** Solo ordenador */
   registrar?(f: File): Promise<Entrada>;
@@ -93,6 +94,7 @@ function android(k: Kotlin): Puente {
     ffmpeg: (id, pasadas, nombre, tope, corte, avance) => pedir('ffmpeg', { id, pasadas, nombre, tope, desde: corte?.desde ?? 0, dura: corte?.dura ?? 0 }, avance),
     cancelar: () => k.cancelar(),
     abrir: id => pedir('abrir', { id }),
+    enPlayer: id => pedir('enPlayer', { id }),
     ensenar: id => pedir('ensenar', { id }),
     elegir: () => pedir('elegir'),
     compartidos: () => pedir('compartidos'),

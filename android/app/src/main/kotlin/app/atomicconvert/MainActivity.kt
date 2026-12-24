@@ -177,7 +177,7 @@ class MainActivity : Activity() {
             if (que == "elegir") return runOnUiThread { elegir(n) }
             responder(n) {
                 when (que) {
-                    "estado" -> JSONObject().put("carpeta", "Descargas/Atomic Convert").put("oficina", false).put("version", BuildConfig.VERSION_NAME)
+                    "estado" -> JSONObject().put("carpeta", "Descargas/Atomic Convert").put("oficina", false).put("version", BuildConfig.VERSION_NAME).put("player", packageManager.getLaunchIntentForPackage(PLAYER) != null)
                         .put("usada", packageManager.getPackageInfo(packageName, 0).run { firstInstallTime != lastUpdateTime })
                     "novedad" -> novedad.buscar()
                     "bajar" -> { novedad.bajar { aLaInterfaz("avance($n, $it, 0)") }; null }
@@ -188,6 +188,7 @@ class MainActivity : Activity() {
                     "mirar" -> motor.mirar(d.getString("id"))
                     "ffmpeg" -> motor.ffmpeg(d.getString("id"), d.getJSONArray("pasadas"), d.getString("nombre"), d.getLong("tope"), d.getDouble("desde"), d.getDouble("dura")) { s, i -> aLaInterfaz("avance($n, $s, $i)") }
                     "abrir" -> { ver(d.getString("id")); null }
+                    "enPlayer" -> { ver(d.getString("id"), PLAYER); null }
                     "ensenar" -> { carpeta(); null }
                     else -> throw Aviso("No permitido")
                 }
@@ -244,10 +245,10 @@ class MainActivity : Activity() {
         responder(n) { lista(uris) }
     }
 
-    private fun ver(id: String) {
+    private fun ver(id: String, con: String? = null) {
         val a = motor.archivo(id)
         try {
-            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(a.uri, motor.tipo(a.nombre)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(a.uri, motor.tipo(a.nombre)).setPackage(con).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (e: ActivityNotFoundException) {
             throw Aviso("No tienes ninguna app que abra esto.")
         }
@@ -263,6 +264,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val PLAYER = "app.atomicplayer"
         private const val ELEGIR = 2
         private const val ORIGEN = "https://atomicconvert.invalid"
     }

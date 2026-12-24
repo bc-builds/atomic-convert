@@ -2,7 +2,7 @@
 // PARTE=1/3 reparte el trabajo · SIN_OFICINA=1 prueba como si no hubiera LibreOffice
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -13,8 +13,12 @@ if (!process.env.MUESTRAS) execFileSync('bash', [join(raiz, 'test/muestras.sh'),
 const [parte, partes] = (process.env.PARTE ?? '1/1').split('/').map(Number);
 const salida = process.env.SALIDA ?? mkdtempSync(join(tmpdir(), 'salida-'));
 let app, p;
+// hace de Atomic Player: apunta lo que le llega
+const player = join(mkdtempSync(join(tmpdir(), 'player-')), 'player');
+writeFileSync(player, `#!/bin/sh\nprintf %s "$1" > "${player}.txt"\n`);
+chmodSync(player, 0o755);
 before(async () => {
-  app = await _electron.launch({ args: [raiz, '--no-sandbox'], env: { ...process.env, ATOMIC_CONVERT_CARPETA: salida, ATOMIC_CONVERT_DATOS: mkdtempSync(join(tmpdir(), 'datos-')),
+  app = await _electron.launch({ args: [raiz, '--no-sandbox'], env: { ...process.env, ATOMIC_PLAYER_EXE: player, ATOMIC_CONVERT_CARPETA: salida, ATOMIC_CONVERT_DATOS: mkdtempSync(join(tmpdir(), 'datos-')),
     ...(process.env.SIN_OFICINA && { ATOMIC_CONVERT_SIN_OFICINA: '1' }) } });
   p = await app.firstWindow();
   p.on('console', m => { if (m.type() === 'error') console.log('   consola:', m.text().slice(0, 300)); });
@@ -82,6 +86,15 @@ for (const n of muestras.filter((_, i) => i % partes === parte - 1)) {
   });
 }
 if (parte === 2) {
+  test('los vídeos y audios se abren en Atomic Player', async () => {
+    const x = new Set(readdirSync(salida, { recursive: true }));
+    await convertir(['clip.mp4'], 'mp3');
+    await p.locator('.casilla').last().getByText('Oír en Player').evaluate(e => e.click());
+    while (!existsSync(player + '.txt') || !statSync(player + '.txt').size) await new Promise(r => setTimeout(r, 50));
+    assert.equal(readFileSync(player + '.txt', 'utf8'), nuevos(x)[0]);
+    await convertir(['foto.jpg'], 'png');
+    assert.equal(await p.locator('.casilla').last().getByText('en Player').count(), 0);
+  });
   const cabe = (n, a, mb, ademas = () => {}) => test(`${n} → ${a} en ${mb} MB`, async () => {
     const x = new Set(readdirSync(salida, { recursive: true }));
     assert.match(await convertir([n], a, 'tope', mb), /^Guardado/);

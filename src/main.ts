@@ -7,6 +7,7 @@ import { basename, extname, isAbsolute, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { conCalidad, conCaudal, GRAFICAS } from '../ui/motores/grafica';
+import { abrirEnPlayer, hayPlayer } from './player';
 import { buscar, instalar, instalarAlCerrar, novedad, vigilar, yaUsada } from './actualizar';
 
 const UI = join(__dirname, 'ui');
@@ -97,7 +98,7 @@ async function buscarGrafica() {
 }
 
 const acciones: Record<string, (...d: any[]) => unknown> = {
-  estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice(), usada, version: app.getVersion() }),
+  estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice(), usada, version: app.getVersion(), player: hayPlayer() }),
   novedad: () => novedad(),
   trabajando: (n: number) => { quedan = n; },
   buscar: () => buscar().catch(() => { throw new Aviso('No he podido mirar si hay versión nueva. Revisa tu conexión y prueba otra vez.'); }),
@@ -142,6 +143,7 @@ const acciones: Record<string, (...d: any[]) => unknown> = {
   },
   cancelar() { if (proceso) { cancelados.add(proceso); proceso.kill('SIGKILL'); } },
   async abrir(id: string) { const e = await shell.openPath(ruta(id)); if (e) throw new Aviso('No tienes ningún programa que abra esto.'); },
+  async enPlayer(id: string) { await abrirEnPlayer(ruta(id)).catch(() => { throw new Aviso('No he podido abrir Atomic Player. ¿Sigue instalado?'); }); },
   ensenar: (id: string) => shell.showItemInFolder(ruta(id)),
   async cambiarCarpeta() {
     const r = await dialog.showOpenDialog(ventana!, { title: 'Dónde guardar lo convertido', defaultPath: carpeta(), properties: ['openDirectory', 'createDirectory'] });

@@ -1,5 +1,14 @@
 [
   {
+    "n": 5,
+    "pc": [
+      "Si tienes Atomic Player, los vídeos y los audios llevan un botón para abrirlos ahí."
+    ],
+    "movil": [
+      "Si tienes Atomic Player, los vídeos y los audios llevan un botón para abrirlos ahí."
+    ]
+  },
+  {
     "n": 4,
     "pc": [
       "Recortar: en cada vídeo o audio, elige desde dónde y hasta dónde. También sin cambiar de formato.",

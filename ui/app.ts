@@ -201,6 +201,7 @@ function avance(t: Trabajo) {
   e.textContent = p === null ? '' : Math.floor(p) + '%';
   t.e.querySelector<HTMLElement>('.linea')!.style.width = (p ?? 0) + '%';
 }
+let player = false;
 function pintar(t: Trabajo) {
   avance(t);
   const A = t.a.toUpperCase(), antes = t.sueltos.reduce((s, x) => s + x.ent.bytes, 0), ahora = t.salidas.reduce((s, x) => s + x.bytes, 0), dif = Math.round((ahora / antes - 1) * 100);
@@ -213,6 +214,7 @@ function pintar(t: Trabajo) {
   if (t.estado === 'cola' || t.estado === 'marcha') g.replaceChildren(boton('Cancelar', () => cancelar(t)));
   else if (t.estado === 'listo') {
     g.replaceChildren(boton('Ver ▶', () => void fallar(puente.abrir(t.salidas[0].id))),
+      ...(player && t.salidas.length === 1 && ['video', 'audio'].includes(familia(t.a)!) ? [boton(familia(t.a) === 'audio' ? 'Oír en Player' : 'Ver en Player', () => void fallar(puente.enPlayer(t.salidas[0].id)))] : []),
       ...(puente.compartir ? [boton('Compartir', () => puente.compartir!(t.salidas.map(s => s.id)))] : []),
       boton('Carpeta', () => void fallar(puente.ensenar(t.salidas[0].id))), quitar);
     const trama = t.e.querySelector<HTMLElement>('.trama')!;
@@ -243,6 +245,7 @@ async function arrancar() {
   if (puente.movil) $('titular').innerHTML = 'Elige<br>archivos'; else $('tirador').hidden = false;
   $<HTMLInputElement>('archivos').accept = EXTENSIONES.map(x => '.' + x).join();
   const s = await puente.estado();
+  player = s.player;
   oficina = s.oficina;
   void puente.grafica?.().then(g => { grafica = g; for (const x of document.querySelectorAll('.ficha form')) x.dispatchEvent(new Event('change')); });
   const carpeta = (c: string) => { $('carpeta').firstElementChild!.textContent = `Se guarda en ${c}`; };

@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('ordenador', {
   },
   cancelar: () => { void pedir('cancelar'); },
   abrir: (id: string) => pedir('abrir', id),
+  enPlayer: (id: string) => pedir('enPlayer', id),
   ensenar: (id: string) => pedir('ensenar', id),
   pdf: (html: string, apaisado: boolean) => pedir('pdf', html, apaisado),
   oficina: (id: string, a: string) => pedir('oficina', id, a),
