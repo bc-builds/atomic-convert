@@ -1,9 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, open, readdir, readFile, rename, copyFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { basename, extname, join, sep } from 'node:path';
+import { basename, extname, isAbsolute, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { instalar, novedad, vigilar } from './actualizar';
 
@@ -17,8 +17,19 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 app.commandLine.appendSwitch('disable-component-update');   // Chromium no baja nada por su cuenta
 app.setAppUserModelId('app.atomicconvert');
 if (process.env.ATOMIC_CONVERT_DATOS) app.setPath('userData', process.env.ATOMIC_CONVERT_DATOS);
-if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { ventana?.restore(); ventana?.focus(); });
+
+// Con el clic derecho Windows abre la app una vez por archivo: las de más le pasan el suyo a la primera y se cierran
+const esArchivo = (r: string) => { try { return isAbsolute(r) && statSync(r).isFile(); } catch { return false; } };
+const llegados = process.argv.slice(1).filter(esArchivo);
+if (!app.requestSingleInstanceLock({ llegados })) app.exit();
+let avisar: NodeJS.Timeout | undefined;
+app.on('second-instance', (_e, _args, _dir, d) => {
+  llegados.push(...(d as { llegados?: string[] } | null)?.llegados ?? []);
+  clearTimeout(avisar);
+  avisar = setTimeout(() => ventana?.webContents.send('llegan'), 200);   // llegan en ráfaga: mejor todos juntos
+  if (ventana?.isMinimized()) ventana.restore();
+  ventana?.focus();
+});
 
 /** Un fallo que se le cuenta tal cual a quien usa la app */
 class Aviso extends Error {}
@@ -75,6 +86,7 @@ const acciones: Record<string, (...d: any[]) => unknown> = {
   estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice() }),
   novedad: () => novedad,
   actualizar: () => instalar(),
+  compartidos: async () => (await Promise.allSettled(llegados.splice(0).map(apuntar))).flatMap(x => x.status === 'fulfilled' ? [x.value] : []),
   registrar: (r: string) => apuntar(r),
   async pegado(nombre: string, datos: Uint8Array) {
     const r = await hueco(temporal(), nombre || 'pegado.png');
@@ -88,19 +100,25 @@ const acciones: Record<string, (...d: any[]) => unknown> = {
     return apuntar(r);
   },
   async mirar(id: string) { return (await correr(ffmpeg(), ['-hide_banner', '-i', ruta(id)])).dicho; },
-  async ffmpeg(id: string, args: string[], nombre: string, n: number) {
+  async ffmpeg(id: string, pasadas: string[][], nombre: string, tope: number, n: number) {
     await mkdir(temporal(), { recursive: true });
-    const medio = join(temporal(), randomUUID() + extname(nombre));   // a medias nunca aparece en la carpeta
+    const clave = randomUUID(), medio = join(temporal(), clave + extname(nombre));   // a medias nunca aparece en la carpeta
     try {
-      const { codigo, dicho } = await correr(ffmpeg(), ['-hide_banner', '-nostdin', '-y', '-i', ruta(id), ...args, '-progress', 'pipe:1', '-nostats', medio], s => {
-        const t = /out_time_us=(\d+)/.exec(s);
-        if (t) ventana?.webContents.send('avance', n, Number(t[1]) / 1e6);
-      });
-      if (codigo !== 0) { console.error(dicho); throw new Aviso(/No space left/.test(dicho) ? 'No queda sitio en el disco.' : 'ffmpeg no ha podido con este archivo. Puede que esté dañado.'); }
+      for (const [i, args] of pasadas.entries()) {
+        const pasada = pasadas.length > 1 ? ['-pass', String(i + 1), '-passlogfile', join(temporal(), clave)] : [];
+        const { codigo, dicho } = await correr(ffmpeg(), ['-hide_banner', '-nostdin', '-y', '-i', ruta(id), ...args, ...pasada, '-progress', 'pipe:1', '-nostats',
+          ...(i < pasadas.length - 1 ? ['-f', 'null', '-'] : [medio])], s => {
+          const t = /out_time_us=(\d+)/.exec(s);
+          if (t) ventana?.webContents.send('avance', n, Number(t[1]) / 1e6, i);
+        });
+        if (codigo !== 0) { console.error(dicho); throw new Aviso(/No space left/.test(dicho) ? 'No queda sitio en el disco.' : 'ffmpeg no ha podido con este archivo. Puede que esté dañado.'); }
+      }
+      const { size } = await stat(medio);
+      if (tope && size > tope) return { sobra: size };
       const fin = await hueco(carpeta(), nombre);
       await rename(medio, fin).catch(() => copyFile(medio, fin));   // en otro disco no se puede mover
       return apuntar(fin);
-    } finally { await rm(medio, { force: true }); }
+    } finally { for (const x of await readdir(temporal())) if (x.startsWith(clave)) await rm(join(temporal(), x), { force: true }); }
   },
   cancelar() { if (proceso) { cancelados.add(proceso); proceso.kill('SIGKILL'); } },
   async abrir(id: string) { const e = await shell.openPath(ruta(id)); if (e) throw new Aviso('No tienes ningún programa que abra esto.'); },

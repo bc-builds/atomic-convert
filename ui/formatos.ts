@@ -36,6 +36,9 @@ export const sinExtension = (nombre: string) => nombre.replace(/\.tar\.(gz|bz2|x
 export const familia = (ext: string) => (Object.keys(ENTRADAS) as Familia[]).find(f => ENTRADAS[f].includes(ext)) ?? null;
 export const admitidos = () => Object.values(ENTRADAS).flat();
 
+/** Las que se ven en el nombre, alias incluidos: jpeg, tif, gz… */
+export const EXTENSIONES = [...new Set([...admitidos(), ...Object.keys(ALIAS)].map(x => x.split('.').pop()!))].filter(x => !['log', 'text'].includes(x));
+
 /** Solo LibreOffice sabe abrirlos (en el ordenador, si está instalado) */
 export const SOLO_OFICINA = lista('doc rtf pptx ppt odp');
 const OFICINA_ESCRIBE = lista('doc docx odt rtf');
@@ -67,8 +70,11 @@ export function salidasComunes(exts: string[], oficina: boolean): Grupo[] {
   const unicas = [...new Set(exts)], todas = unicas.map(e => grupos(e, oficina));
   // en un lote mezclado vale convertir todo a uno de los formatos que ya hay
   const vale = (x: string) => !(unicas.length === 1 && x === unicas[0]) && todas.every(t => t.some(g => g.formatos.includes(x)));
-  return todas[0].map(g => ({ ...g, formatos: g.formatos.filter(vale) })).filter(g => g.formatos.length);
+  const f = familia(unicas[0])!, propio = unicas.length === 1 && conCalidad(unicas[0], f) ? [{ titulo: MISMO, formatos: unicas }] : [];
+  return [...todas[0].map(g => ({ ...g, formatos: g.formatos.filter(vale) })).filter(g => g.formatos.length), ...propio];
 }
+/** Un mp4 que siga siendo mp4 pero no pase de tantos MB */
+export const MISMO = 'Mismo formato, menos peso';
 
 /** Formatos que pierden algo al guardar, donde elegir calidad cambia el resultado */
 export const conCalidad = (a: string, f: Familia) => lista('jpg webp avif jxl mp4 mkv webm mov avi mp3 m4a ogg opus').includes(a) && f !== 'documento'

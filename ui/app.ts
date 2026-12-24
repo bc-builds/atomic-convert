@@ -1,5 +1,5 @@
 import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo más nuevo de JavaScript
-import { admitidos, conCalidad, extension, familia, NOMBRES, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
+import { admitidos, conCalidad, extension, EXTENSIONES, familia, MISMO, NOMBRES, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
 import { convertir, juntar } from './motores';
 import { pararObrero, type Trabajo as Encargo } from './motores/comun';
 import { puente, type Entrada, type Salida } from './puente';
@@ -71,28 +71,38 @@ function pintarFicha(f: Familia) {
   const anterior = new FormData(e.querySelector('form') ?? undefined);
   const primero = (g => g.includes(anterior.get('a') as string) ? anterior.get('a') as string : g[0])(grupos.flatMap(g => g.formatos));
   form.append(crear('h2', '', nombre), crear('p', 'datos', [...new Set(exts)].map(x => (sueltos.length > 1 ? exts.filter(y => y === x).length + ' ' : '') + x.toUpperCase()).join(', ') + ' / ' + peso(sueltos.reduce((t, s) => t + s.ent.bytes, 0))));
-  for (const g of grupos) form.append(grupo(g.titulo, g.formatos.map(x => opcion('a', x, x.toUpperCase(), x === primero))));
-  const calidad = grupo('Calidad', [['alta', 'Alta'], ['media', 'Media'], ['ligera', 'Que pese poco']].map(([v, t]) => opcion('calidad', v, t, v === (anterior.get('calidad') ?? 'alta'))));
+  for (const g of grupos) form.append(grupo(g.titulo, g.formatos.map(x => opcion('a', x, x.toUpperCase() + (g.titulo === MISMO ? ' más ligero' : ''), x === primero))));
+  const calidad = grupo('Calidad', [['alta', 'Alta'], ['media', 'Media'], ['ligera', 'Que pese poco'], ['tope', 'Tamaño máximo']].map(([v, t]) => opcion('calidad', v, t, v === (anterior.get('calidad') ?? 'alta'))));
+  const PESOS = f === 'imagen' ? ['0,5', '1', '2', '5'] : f === 'audio' ? ['5', '10', '25'] : ['10', '25', '50', '100'];
+  const mb = crear('input'), campo = crear('label', 'mb'), tope = grupo('Que no pase de', [campo, ...PESOS.map(x => boton(x + ' MB', () => { mb.value = x; }))]);
+  Object.assign(mb, { name: 'tope', inputMode: 'decimal', autocomplete: 'off', required: true, pattern: '\\s*\\d+([.,]\\d+)?\\s*', title: 'Un número, como 10 o 2,5', value: anterior.get('tope') ?? PESOS[f === 'imagen' ? 1 : 0] });
+  campo.append(mb, 'MB');
   const uno = crear('label', 'marca'), marca = crear('input');
   Object.assign(marca, { type: 'checkbox', name: 'juntar' });
   marca.defaultChecked = true;
   uno.append(marca, crear('span', '', 'Todas en un solo PDF'));
   const dale = crear('button', 'lleno');
   const cambia = () => {
-    const a = String(new FormData(form).get('a')), quedan = sueltos.filter(s => s.de !== a).length;
-    calidad.hidden = !conCalidad(a, f);
+    const d = new FormData(form), a = String(d.get('a')), mismo = exts.every(x => x === a), limitar = mismo || (conCalidad(a, f) && d.get('calidad') === 'tope');
+    const quedan = limitar ? sueltos.length : sueltos.filter(s => s.de !== a).length;
+    calidad.hidden = mismo || !conCalidad(a, f);
+    tope.hidden = tope.disabled = !limitar;
     uno.hidden = !(a === 'pdf' && f === 'imagen' && sueltos.length > 1);
-    dale.textContent = `Convertir ${quedan > 1 && uno.hidden ? quedan + ' ' : ''}a ${a.toUpperCase()} →`;
+    dale.textContent = mismo ? `Aligerar ${quedan > 1 ? quedan + ' ' : ''}${a.toUpperCase()} →` : `Convertir ${quedan > 1 && uno.hidden ? quedan + ' ' : ''}a ${a.toUpperCase()} →`;
   };
-  form.append(calidad, uno, dale);
+  form.append(calidad, tope, uno, dale);
   form.onchange = cambia;
   form.onsubmit = ev => {
     ev.preventDefault();
-    const d = new FormData(form), a = String(d.get('a')), q = String(d.get('calidad')) as Calidad;
-    const van = sueltos.filter(s => s.de !== a);
+    const d = new FormData(form), a = String(d.get('a')), q = d.get('calidad') === 'tope' ? 'alta' : String(d.get('calidad')) as Calidad;
+    const max = Math.floor(parseFloat(String(d.get('tope') ?? 0).replace(',', '.')) * 1e6);
+    if (!tope.hidden && max < 1000) return avisar('Eso es demasiado poco: pon al menos 0,001 MB');
+    const van = sueltos.filter(s => s.de !== a || (max && s.ent.bytes > max));
     quitar();
-    avisar(...(van.length < sueltos.length ? [`${sueltos.length - van.length} ya ${sueltos.length - van.length > 1 ? 'eran' : 'era'} ${a.toUpperCase()}, así que no hace falta tocar nada`] : []));
-    if (!uno.hidden && d.get('juntar')) encolar(van, a, q, true); else for (const s of van) encolar([s], a, q, false);
+    const ya = sueltos.length - van.length;
+    avisar(...(ya ? [max ? `${ya > 1 ? `${ya} ya pesan` : sueltos.length > 1 ? 'Uno ya pesa' : 'Ya pesa'} menos de ${String(d.get('tope')).trim()} MB, así que no hace falta tocar nada`
+      : `${ya} ya ${ya > 1 ? 'eran' : 'era'} ${a.toUpperCase()}, así que no hace falta tocar nada`] : []));
+    if (!uno.hidden && d.get('juntar')) encolar(van, a, q, 0, true); else for (const s of van) encolar([s], a, q, max, false);
     $('trabajos').lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
   const quitar = () => { e.remove(); tandas.delete(f); };
@@ -111,15 +121,15 @@ function pintarFicha(f: Familia) {
 
 // ---- cola: de una en una, que cada conversión ya usa todo el aparato ----
 type Estado = 'cola' | 'marcha' | 'listo' | 'error' | 'cancelado';
-interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
+interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; tope: number; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
 const cola: Trabajo[] = [];
 let enMarcha: Trabajo | null = null;
 
-function encolar(sueltos: Suelto[], a: string, calidad: Calidad, juntas: boolean) {
+function encolar(sueltos: Suelto[], a: string, calidad: Calidad, tope: number, juntas: boolean) {
   const e = crear('article', 'casilla');
   e.innerHTML = `<div class="trama" hidden><img alt=""></div><h3><span class="banda"></span></h3><p class="pct" hidden></p>
     <p class="estado" role="status"><span class="banda"></span></p><div class="grupo"></div><i class="linea" style="width:0"></i>`;
-  const t: Trabajo = { sueltos, a, calidad, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
+  const t: Trabajo = { sueltos, a, calidad, tope, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
   e.querySelector('h3 span')!.textContent = juntas ? `${sueltos.length} imágenes en un PDF` : sueltos[0].ent.nombre;
   $('trabajos').append(e);
   cola.push(t);
@@ -135,7 +145,7 @@ async function seguir() {
   t.pct = null;
   pintar(t);
   try {
-    const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
+    const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, tope: t.tope, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
     const r = t.juntas ? await juntar(ts, sinExtension(ts[0].ent.nombre)) : await convertir(ts[0]);
     if (enMarcha !== t) return;   // cancelado mientras tanto
     t.salidas = r;
@@ -208,7 +218,7 @@ if (puente.registrar) {
 
 async function arrancar() {
   if (puente.movil) $('titular').innerHTML = 'Elige<br>archivos'; else $('tirador').hidden = false;
-  $<HTMLInputElement>('archivos').accept = admitidos().map(x => '.' + x.split('.').pop()).join() + ',.jpeg,.tif,.heif,.htm,.yml,.mpeg,.tgz';
+  $<HTMLInputElement>('archivos').accept = EXTENSIONES.map(x => '.' + x).join();
   const s = await puente.estado();
   oficina = s.oficina;
   const carpeta = (c: string) => { $('carpeta').firstElementChild!.textContent = `Se guarda en ${c}`; };
@@ -223,7 +233,8 @@ async function arrancar() {
     tr.append(crear('th', '', n[0].toUpperCase() + n.slice(1)), crear('td', '', `${de.join(' ')} → ${a.join(' ')}`));
     return [tr];
   }));
-  const mirar = () => void puente.compartidos?.().then(e => { if (e.length) recibir(e); });
+  const mirar = () => void puente.compartidos().then(e => { if (e.length) recibir(e); });
+  puente.alLlegar?.(mirar);
   (window as unknown as { mirarCompartidos: unknown }).mirarCompartidos = mirar;   // la llama Kotlin cuando llega algo con la app ya abierta
   mirar();
   const n = await puente.novedad().catch(() => null);

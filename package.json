@@ -46,6 +46,7 @@
     "appId": "app.atomicconvert",
     "files": [
       "dist/**",
+      "!dist/menu.nsh",
       "!node_modules/**"
     ],
     "directories": {
@@ -68,7 +69,8 @@
       ]
     },
     "nsis": {
-      "artifactName": "Atomic-Convert-Instalador-${version}.exe"
+      "artifactName": "Atomic-Convert-Instalador-${version}.exe",
+      "include": "dist/menu.nsh"
     },
     "publish": {
       "provider": "github",

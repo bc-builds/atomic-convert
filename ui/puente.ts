@@ -1,6 +1,7 @@
 // Lo que la interfaz le pide al aparato. En el ordenador responde Electron (src/preload.ts); en Android, Kotlin.
 export interface Entrada { id: string; nombre: string; bytes: number }
 export interface Salida { id: string; nombre: string; bytes: number }
+export type Avance = (segundos: number, pasada: number) => void;
 export interface Puente {
   movil: boolean;
   estado(): Promise<{ carpeta: string; oficina: boolean }>;
@@ -12,7 +13,8 @@ export interface Puente {
   guardar(subcarpeta: string, nombre: string, datos: Uint8Array): Promise<Salida>;
   /** Lo que ffmpeg cuenta de un archivo, en crudo */
   mirar(id: string): Promise<string>;
-  ffmpeg(id: string, args: string[], nombre: string, avance: (segundos: number) => void): Promise<Salida>;
+  /** Una o dos pasadas (la primera solo mide). Si el resultado pasa de `tope` no lo guarda y dice cuánto ha ocupado */
+  ffmpeg(id: string, pasadas: string[][], nombre: string, tope: number, avance: Avance): Promise<Salida | { sobra: number }>;
   cancelar(): void;
   abrir(id: string): Promise<void>;
   ensenar(id: string): Promise<void>;
@@ -21,9 +23,12 @@ export interface Puente {
   pdf?(html: string, apaisado: boolean): Promise<Uint8Array>;
   oficina?(id: string, a: string): Promise<Uint8Array>;
   cambiarCarpeta?(): Promise<string | null>;
+  /** Avisa de que hay `compartidos` nuevos con la app ya abierta */
+  alLlegar?(f: () => void): void;
+  /** Lo que entra desde fuera: «Compartir» en Android, clic derecho en Windows */
+  compartidos(): Promise<Entrada[]>;
   /** Solo Android */
   elegir?(): Promise<Entrada[]>;
-  compartidos?(): Promise<Entrada[]>;
   compartir?(ids: string[]): void;
   trabajando?(quedan: number): void;
 }
@@ -39,15 +44,15 @@ interface Kotlin {
 declare global { interface Window { Nativo?: Kotlin; ordenador?: Puente; responder?: unknown; avance?: unknown } }
 
 function android(k: Kotlin): Puente {
-  const pendientes = new Map<number, { ok: (x: never) => void; mal: (e: Error) => void; avance?: (s: number) => void }>();
+  const pendientes = new Map<number, { ok: (x: never) => void; mal: (e: Error) => void; avance?: Avance }>();
   let turno = 0;
   window.responder = (n: number, r: { datos?: never; error?: string }) => {
     const p = pendientes.get(n);
     pendientes.delete(n);
     if (r.error) p?.mal(Error(r.error)); else p?.ok(r.datos as never);
   };
-  window.avance = (n: number, s: number) => pendientes.get(n)?.avance?.(s);
-  const pedir = <T>(que: string, datos: object = {}, avance?: (s: number) => void) => new Promise<T>((ok, mal) => {
+  window.avance = (n: number, s: number, i: number) => pendientes.get(n)?.avance?.(s, i);
+  const pedir = <T>(que: string, datos: object = {}, avance?: Avance) => new Promise<T>((ok, mal) => {
     pendientes.set(++turno, { ok: ok as never, mal, avance });
     k.pedir(turno, que, JSON.stringify(datos));
   });
@@ -72,7 +77,7 @@ function android(k: Kotlin): Puente {
       return pedir('publicar', { salida, subcarpeta, nombre });
     },
     mirar: id => pedir('mirar', { id }),
-    ffmpeg: (id, args, nombre, avance) => pedir('ffmpeg', { id, args, nombre }, avance),
+    ffmpeg: (id, pasadas, nombre, tope, avance) => pedir('ffmpeg', { id, pasadas, nombre, tope }, avance),
     cancelar: () => k.cancelar(),
     abrir: id => pedir('abrir', { id }),
     ensenar: id => pedir('ensenar', { id }),

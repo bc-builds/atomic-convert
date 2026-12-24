@@ -163,25 +163,33 @@ class Motor(private val ctx: Context) {
     fun mirar(id: String): String =
         StringBuilder().also { s -> correr(listOf("-i", copiar(id).path)) { s.append(it).append('\n') } }.toString()
 
-    fun ffmpeg(id: String, args: JSONArray, nombre: String, avance: (Double) -> Unit): JSONObject {
+    /** Una o dos pasadas (la primera solo mide). Si pasa de `tope` no lo publica y dice cuánto ha ocupado. */
+    fun ffmpeg(id: String, pasadas: JSONArray, nombre: String, tope: Long, avance: (Double, Int) -> Unit): JSONObject {
         val entrada = copiar(id)
-        val salida = File(temporal, UUID.randomUUID().toString() + "." + nombre.substringAfterLast('.'))
+        val clave = UUID.randomUUID().toString()
+        val salida = File(temporal, clave + "." + nombre.substringAfterLast('.'))
         try {
-            val dicho = ArrayDeque<String>()
-            val codigo = correr(listOf("-i", entrada.path) + (0 until args.length()).map { args.getString(it) } +
-                listOf("-progress", "pipe:1", "-nostats", salida.path)) { l ->
-                if (l.startsWith("out_time_us=")) l.substring(12).toLongOrNull()?.let { avance(it / 1e6) }
-                dicho.addLast(l)
-                if (dicho.size > 60) dicho.removeFirst()
+            for (i in 0 until pasadas.length()) {
+                val args = pasadas.getJSONArray(i)
+                val pasada = if (pasadas.length() > 1) listOf("-pass", "${i + 1}", "-passlogfile", File(temporal, clave).path) else emptyList()
+                val destino = if (i < pasadas.length() - 1) listOf("-f", "null", "-") else listOf(salida.path)
+                val dicho = ArrayDeque<String>()
+                val codigo = correr(listOf("-i", entrada.path) + (0 until args.length()).map { args.getString(it) } + pasada +
+                    listOf("-progress", "pipe:1", "-nostats") + destino) { l ->
+                    if (l.startsWith("out_time_us=")) l.substring(12).toLongOrNull()?.let { avance(it / 1e6, i) }
+                    dicho.addLast(l)
+                    if (dicho.size > 60) dicho.removeFirst()
+                }
+                if (codigo != 0) {
+                    Log.e(TAG, dicho.joinToString("\n"))
+                    throw Aviso(if (dicho.any { "No space left" in it }) "No queda sitio en el móvil." else "ffmpeg no ha podido con este archivo. Puede que esté dañado.")
+                }
             }
-            if (codigo != 0) {
-                Log.e(TAG, dicho.joinToString("\n"))
-                throw Aviso(if (dicho.any { "No space left" in it }) "No queda sitio en el móvil." else "ffmpeg no ha podido con este archivo. Puede que esté dañado.")
-            }
+            if (tope > 0 && salida.length() > tope) return JSONObject().put("sobra", salida.length())
             return publicar(salida, "", nombre)
         } finally {
             entrada.delete()
-            salida.delete()
+            temporal.listFiles { f -> f.name.startsWith(clave) }?.forEach { it.delete() }
         }
     }
 

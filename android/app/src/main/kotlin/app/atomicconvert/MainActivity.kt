@@ -164,7 +164,7 @@ class MainActivity : Activity() {
                     "crear" -> motor.crear()
                     "publicar" -> motor.publicar(d.getString("salida"), d.getString("subcarpeta"), d.getString("nombre"))
                     "mirar" -> motor.mirar(d.getString("id"))
-                    "ffmpeg" -> motor.ffmpeg(d.getString("id"), d.getJSONArray("args"), d.getString("nombre")) { aLaInterfaz("avance($n, $it)") }
+                    "ffmpeg" -> motor.ffmpeg(d.getString("id"), d.getJSONArray("pasadas"), d.getString("nombre"), d.getLong("tope")) { s, i -> aLaInterfaz("avance($n, $s, $i)") }
                     "abrir" -> { ver(d.getString("id")); null }
                     "ensenar" -> { carpeta(); null }
                     else -> throw Aviso("No permitido")

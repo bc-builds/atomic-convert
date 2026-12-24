@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _android } from 'playwright-core';
@@ -47,10 +47,18 @@ for (const [n, tipo, ...aes] of muestras) for (const a of aes) {
   console.log(`${n} → ${a}: ${estado}`);
   assert.match(estado, /^Guardado/);
 }
+// que no pase de 0,05 MB (dos pasadas de ffmpeg)
+compartir('clip.mp4', 'video/mp4');
+await p.waitForSelector('.ficha .lleno', { timeout: 30000 });
+await p.evaluate(() => { const i = document.querySelector('.ficha input[value=mp4]'); i.click(); i.form.tope.value = '0,05'; i.form.querySelector('.lleno').click(); });
+await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 120000 });
 adb('pull', '/sdcard/Download/Atomic Convert', M);
 const D = join(M, 'Atomic Convert');
 console.log(sh('ls', '-la', D), 'WebView', await p.evaluate(() => navigator.userAgent.match(/Chrome\/\d+/)[0]));
-for (const a of ['mp3', 'webm', 'mkv']) {
+const chico = statSync(join(D, 'clip.mp4')).size;
+console.log('clip.mp4 en 0,05 MB:', chico);
+assert.ok(chico > 25000 && chico <= 50000);
+for (const a of ['mp3', 'webm', 'mkv', 'mp4']) {
   const d = parseFloat(sh('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', join(D, 'clip.' + a)));
   assert.ok(d > 1.8 && d < 2.4, `${a} dura ${d}`);
 }

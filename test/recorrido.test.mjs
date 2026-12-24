@@ -49,10 +49,11 @@ async function soltar(...nombres) {
   await p.setInputFiles('#archivos', nombres.map(n => join(M, n)));
   await p.waitForSelector('.ficha form .lleno, #aviso:not([hidden])', { timeout: 5000 });
 }
-async function convertir(nombres, a, calidad = 'media') {
+async function convertir(nombres, a, calidad = 'media', mb = '') {
   await soltar(...nombres);
   await pulsar(`.ficha input[name=a][value="${a}"]`);
   await pulsar(`.ficha input[name=calidad][value=${calidad}]`);
+  if (mb) await p.locator('.ficha input[name=tope]').evaluate((e, x) => { e.value = x; }, mb);
   const antes = await p.locator('.casilla').count();
   await pulsar('.ficha .lleno');
   const c = p.locator('.casilla').nth(antes);
@@ -67,7 +68,7 @@ for (const n of muestras.filter((_, i) => i % partes === parte - 1)) {
   test(n, async t => {
     await soltar(n);
     if (!await p.locator('.ficha').count()) { t.diagnostic(await p.innerText('#aviso')); assert.ok(process.env.SIN_OFICINA, 'no ofrece nada'); return; }
-    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.map(i => i.value));
+    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.filter(i => !/ligero/.test(i.nextSibling.textContent)).map(i => i.value));
     await pulsar('.ficha .quitar');
     for (const a of formatos) await t.test('→ ' + a, async () => {
       const previos = new Set(readdirSync(salida, { recursive: true }));
@@ -78,6 +79,25 @@ for (const n of muestras.filter((_, i) => i % partes === parte - 1)) {
       for (const x of f) COMPRUEBA[a](x);
     });
   });
+}
+if (parte === 2) {
+  const cabe = (n, a, mb, ademas = () => {}) => test(`${n} → ${a} en ${mb} MB`, async () => {
+    const x = new Set(readdirSync(salida, { recursive: true }));
+    assert.match(await convertir([n], a, 'tope', mb), /^Guardado/);
+    const f = nuevos(x), b = statSync(f[0]).size, max = parseFloat(mb.replace(',', '.')) * 1e6;
+    assert.equal(f.length, 1);
+    assert.ok(b <= max, `ocupa ${b}`);
+    COMPRUEBA[a](f[0]); ademas(f[0], b / max);
+  });
+  const llena = (f, k) => assert.ok(k > .6, `solo aprovecha el ${Math.round(k * 100)} %`);
+  for (const a of ['mp4', 'mov', 'mkv', 'webm']) cabe('clip.mp4', a, '0,05', llena);
+  cabe('clip.mp4', 'avi', '0,1', llena);
+  for (const a of ['mp3', 'm4a', 'opus', 'ogg']) cabe('son.wav', a, '0,03', a === 'mp3' || a === 'm4a' ? llena : undefined);
+  cabe('son.mp3', 'mp3', '0,01'); cabe('clip.mp4', 'gif', '0,1');
+  for (const a of ['jpg', 'webp', 'avif', 'jxl']) cabe('foto.jpg', a, '0,02', llena);
+  cabe('foto.jpg', 'jpg', '0,003'); cabe('anim.gif', 'webp', '0,01');
+  test('un vídeo que no cabe lo explica', async () => assert.match(await convertir(['clip.mp4'], 'mp4', 'tope', '0,01'), /^Dura demasiado para 0,01 MB\. Prueba con 0,0\d+ MB o más/));
+  test('si ya pesa menos no lo toca', async () => { await soltar('foto.jpg'); await pulsar('.ficha input[name=a][value=jpg]'); await pulsar('.ficha .lleno'); assert.match(await p.innerText('#aviso'), /Ya pesa menos de 1 MB/); });
 }
 if (parte === 1) {
   const falla = (n, a, que) => test(`${n} → ${a}: lo explica`, async () => { const previos = new Set(readdirSync(salida, { recursive: true })); assert.match(await convertir([n], a), que); assert.deepEqual(nuevos(previos), []); });

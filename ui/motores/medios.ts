@@ -2,17 +2,21 @@ import type { Calidad } from '../formatos';
 import { puente, type Salida } from '../puente';
 import type { Trabajo } from './comun';
 
-interface Ficha { segundos: number; video: string; pixeles: string; audio: string }
+interface Ficha { segundos: number; video: string; pixeles: string; ancho: number; alto: number; fps: number; audio: string }
 export function leerFicha(t: string): Ficha {
   const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(t);
   // la carátula de un mp3 también sale como «Video»: no cuenta
   const v = t.split('\n').find(l => /Stream #0.*Video:/.test(l) && !/attached pic/.test(l)) ?? '';
   return { segundos: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : 0,
-    video: /Video: (\w+)/.exec(v)?.[1] ?? '', pixeles: /\b(yuvj?\d+p\w*|rgb\w*|bgr\w*|pal8|gray\w*|nv12)\b/.exec(v)?.[1] ?? '', audio: /Stream #0.*Audio: (\w+)/.exec(t)?.[1] ?? '' };
+    video: /Video: (\w+)/.exec(v)?.[1] ?? '', pixeles: /\b(yuvj?\d+p\w*|rgb\w*|bgr\w*|pal8|gray\w*|nv12)\b/.exec(v)?.[1] ?? '',
+    ancho: +(/, (\d{2,5})x\d{2,5}\b/.exec(v)?.[1] ?? 1280), alto: +(/, \d{2,5}x(\d{2,5})\b/.exec(v)?.[1] ?? 720), fps: +(/([\d.]+) fps/.exec(v)?.[1] ?? 30), audio: /Stream #0.*Audio: (\w+)/.exec(t)?.[1] ?? '' };
 }
 
 const SOLO_AUDIO = ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus', 'aiff'];
 const K: Record<Calidad, string> = { alta: '256k', media: '160k', ligera: '96k' };
+
+const gif = (ancho: number, fps: number) => ['-an', '-filter_complex',
+  `[0:V:0]fps=${fps},scale='min(${ancho},iw)':-2:flags=lanczos,split[x][y];[x]palettegen=stats_mode=diff[p];[y][p]paletteuse=dither=bayer:bayer_scale=4`];
 
 /** Los argumentos de ffmpeg entre la entrada y la salida */
 export function argumentos(a: string, q: Calidad, f: Ficha): string[] {
@@ -26,8 +30,7 @@ export function argumentos(a: string, q: Calidad, f: Ficha): string[] {
     } as Record<string, string[]>)[a];
     return ['-map', '0:a:0', ...caratula, ...codec, ...(a === 'mp3' ? ['-id3v2_version', '3'] : [])];
   }
-  if (a === 'gif') return ['-an', '-filter_complex',
-    `[0:V:0]fps=${[15, 12, 10][i]},scale='min(${[720, 480, 320][i]},iw)':-2:flags=lanczos,split[x][y];[x]palettegen=stats_mode=diff[p];[y][p]paletteuse=dither=bayer:bayer_scale=4`];
+  if (a === 'gif') return gif([720, 480, 320][i], [15, 12, 10][i]);
   const mapa = ['-map', '0:V:0', '-map', '0:a:0?', '-sn', '-dn'];
   const par = ['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-pix_fmt', 'yuv420p'];
   if (a === 'webm') {
@@ -48,5 +51,69 @@ export async function medios(t: Trabajo, nombre: string): Promise<Salida> {
   if (!f.video && !f.audio) throw Error('No encuentro vídeo ni sonido dentro. Puede que esté dañado.');
   if (SOLO_AUDIO.includes(t.a) && !f.audio) throw Error('Este vídeo no tiene sonido.');
   if (!SOLO_AUDIO.includes(t.a) && !f.video) throw Error('Dentro solo hay sonido: elige un formato de audio.');
-  return puente.ffmpeg(t.ent.id, argumentos(t.a, t.calidad, f), nombre, s => t.avance(f.segundos ? Math.min(99, s / f.segundos * 100) : null));
+  const correr = (pasadas: string[][]) => puente.ffmpeg(t.ent.id, pasadas, nombre, t.tope,
+    (s, i) => t.avance(f.segundos ? Math.min(99, (i + Math.min(1, s / f.segundos)) / pasadas.length * 100) : null));
+  const r = t.tope ? await conTope(t, f, correr) : await correr([argumentos(t.a, t.calidad, f)]);
+  if ('sobra' in r) throw Error(`No he conseguido que baje de ${enMB(t.tope)}. Prueba con un poco más.`);
+  return r;
+}
+
+// ---- que no pase de tantos MB ----
+const enMB = (b: number) => `${String(+(b / 1e6).toPrecision(2)).replace('.', ',')} MB`;
+type Resultado = Awaited<ReturnType<typeof puente.ffmpeg>>;
+
+async function conTope(t: Trabajo, f: Ficha, correr: (pasadas: string[][]) => Promise<Resultado>): Promise<Resultado> {
+  if (!f.segundos) throw Error('No sé cuánto dura, así que no puedo calcular el tamaño. Prueba con otra calidad.');
+  let r: Resultado = { sobra: 0 };
+  if (t.a === 'gif') {   // un gif no se puede calcular: se prueba y se va encogiendo
+    let ancho = Math.min(720, f.ancho);
+    for (const fps of [15, 12, 10, 10, 10, 8, 8]) {
+      r = await correr([gif(ancho, fps)]);
+      if (!('sobra' in r)) return r;
+      ancho = Math.floor(ancho * Math.min(.9, Math.sqrt(t.tope / r.sobra) * .97) / 2) * 2;
+      if (ancho < 100) break;
+    }
+    throw Error(`Un GIF tan largo no cabe en ${enMB(t.tope)}. En MP4 ocupa muchísimo menos.`);
+  }
+  const alta = argumentos(t.a, 'alta', f);
+  if (t.ent.bytes <= t.tope && alta.every((x, i) => !/^-c:/.test(alta[i - 1] ?? '') || x === 'copy')) {   // si ya cabe, tal cual
+    r = await correr([alta]);
+    if (!('sobra' in r)) return r;
+  }
+  let hueco = t.tope * .97;   // lo que gasta el propio contenedor
+  for (let i = 0; i < 6; i++) {
+    r = await correr(repartir(t, f, hueco));
+    if (!('sobra' in r)) return r;
+    hueco *= t.tope / r.sobra * .96;
+  }
+  return r;
+}
+
+const CODEC_AUDIO: Record<string, [codec: string, min: number, max: number]> = {
+  mp3: ['libmp3lame', 32, 320], m4a: ['aac', 24, 256], opus: ['libopus', 12, 256], ogg: ['libvorbis', 48, 256] };
+const MP3 = [320, 256, 224, 192, 160, 128, 112, 96, 80, 64, 56, 48, 40, 32];
+
+/** Reparte los bytes entre imagen y sonido, y encoge la imagen si con lo que toca se iba a ver a cuadros */
+function repartir(t: Trabajo, f: Ficha, bytes: number): string[][] {
+  const total = bytes * 8 / f.segundos / 1000;   // kbit/s
+  const exigir = (min: number) => { if (total < min) throw Error(`Dura demasiado para ${enMB(t.tope)}. Prueba con ${enMB(Math.max(min * 1000 / 8 * f.segundos * 1.12, t.tope * 1.2))} o más.`); };
+  if (SOLO_AUDIO.includes(t.a)) {
+    const [codec, min, max] = CODEC_AUDIO[t.a];
+    exigir(min);
+    const k = t.a === 'mp3' ? MP3.find(x => x <= total)! : Math.floor(Math.min(total, max));
+    return [['-map', '0:a:0', '-vn', '-c:a', codec, '-b:a', k + 'k', ...(k < 64 ? ['-ac', '1'] : []), ...(t.a === 'mp3' ? ['-id3v2_version', '3'] : [])]];
+  }
+  exigir(f.audio ? 92 : 60);
+  const sonido = f.audio ? Math.round(Math.min(160, Math.max(32, total * .15))) : 0;
+  const imagen = Math.round(Math.min(total - sonido, Math.max(1000, t.ent.bytes * 8 / f.segundos / 1000 * 1.6)));   // más que el original no arregla nada
+  const punto = ({ webm: .035, avi: .14 })[t.a] ?? .055;   // bits por píxel con los que cada códec se ve bien
+  const escala = (fps: number) => Math.min(1, Math.sqrt(imagen * 1000 / (punto * f.ancho * f.alto * fps)));
+  const lento = f.fps > 31 && escala(f.fps) < .8, k = Math.min(1, Math.max(escala(lento ? 30 : f.fps), 240 / Math.min(f.ancho, f.alto)));
+  const v = [...(t.a === 'webm' ? ['-c:v', 'libvpx-vp9', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '5']
+    : t.a === 'avi' ? ['-c:v', 'mpeg4', '-vtag', 'xvid'] : ['-c:v', 'libx264', '-preset', 'faster']),
+    '-b:v', imagen + 'k', '-vf', `${lento ? 'fps=30,' : ''}scale=trunc(iw*${k.toFixed(4)}/2)*2:trunc(ih*${k.toFixed(4)}/2)*2`, '-pix_fmt', 'yuv420p'];
+  const medir = [['-map', '0:V:0', '-an', '-sn', '-dn', ...v]];   // el códec del avi revienta con dos pasadas si va justo
+  return [...(t.a === 'avi' ? [] : medir),
+    ['-map', '0:V:0', '-map', '0:a:0?', '-sn', '-dn', ...v, '-c:a', ({ webm: 'libopus', avi: 'libmp3lame' })[t.a] ?? 'aac',
+      '-b:a', (t.a === 'avi' ? MP3.find(x => x <= Math.max(32, sonido))! : sonido || 32) + 'k', ...(sonido < 48 ? ['-ac', '1'] : []), ...(['mp4', 'mov'].includes(t.a) ? ['-movflags', '+faststart'] : [])]];
 }

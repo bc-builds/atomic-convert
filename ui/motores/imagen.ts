@@ -26,12 +26,12 @@ export const lienzo = (c: HTMLCanvasElement, tipo: string, q?: number) => new Pr
   c.toBlob(async b => b ? ok(new Uint8Array(await b.arrayBuffer())) : mal(Error('No cabe en memoria.')), tipo, q));
 
 const SEGUROS = ['png', 'jpg', 'gif', 'webp', 'heic', 'avif', 'bmp', 'psd'];
-export async function imagen(datos: Uint8Array, de: string, t: Pick<Trabajo, 'a' | 'calidad'>): Promise<Uint8Array[]> {
+export async function imagen(datos: Uint8Array, de: string, t: Pick<Trabajo, 'a' | 'calidad'> & { tope?: number }): Promise<Uint8Array[]> {
   if (de === 'svg') { datos = await dibujarSvg(datos); de = 'png'; }
   else if (SEGUROS.includes(de) || de === 'tiff') de = olfatear(datos) ?? de;
-  try { return await encargar({ que: 'imagen', datos, de, a: t.a, calidad: t.calidad }); } catch (e) {
+  try { return await encargar({ que: 'imagen', datos, de, a: t.a, calidad: t.calidad, tope: t.tope ?? 0 }); } catch (e) {
     const m = (e as Error).message;
-    if (m === 'Cancelado' || /^(La imagen|Es demasiado)/.test(m)) throw e;
+    if (m === 'Cancelado' || /^(La imagen|Es demasiado|No he conseguido)/.test(m)) throw e;
     throw Error(/memory|resource limit|cache/i.test(m) ? 'La imagen es demasiado grande.' : 'No he podido leer la imagen. Puede que esté dañada.');
   }
 }

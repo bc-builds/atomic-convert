@@ -25,6 +25,9 @@ legend { padding: 0; font-size: 13px; margin-bottom: 8px; }
 .ficha .opciones span { padding: 7px 12px; }
 .ficha .opciones label:hover span { text-decoration: underline; text-underline-offset: 4px; }
 .ficha .marca { font-size: 13px; margin: -6px 0 12px; }
+.mb { display: flex; align-items: center; gap: 10px; border: 1px solid var(--b); background: var(--n); padding-right: 12px; }
+.ficha .mb input { position: static; opacity: 1; cursor: text; width: 84px; height: auto; min-height: 0; padding: 6px 0 6px 12px; border: 0; }
+.ficha .opciones .accion { padding: 7px 12px; margin: 0; }
 .ficha .lleno { width: 100%; }
 
 /* ---- casillas ---- */

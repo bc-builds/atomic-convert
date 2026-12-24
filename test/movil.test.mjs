@@ -62,6 +62,17 @@ for (const n of ['doc.docx', 'doc.odt', 'doc.md', 'doc.html', 'doc.epub', 'nota.
 for (const [n, a] of [['doc.pdf', 'jpg'], ['doc.pdf', 'txt'], ['doc.pdf', 'docx'], ['dibujo.svg', 'png'], ['foto.psd', 'png'], ['foto.jpg', 'avif'], ['escaneo.tif', 'pdf'], ['pack.zip', '7z'], ['pack.tar.gz', 'zip'],
   ['letra.ttf', 'woff2'], ['datos.json', 'yaml'], ['datos.xml', 'json'], ['tabla.ods', 'csv'], ['sub.srt', 'vtt'], ['doc.docx', 'epub'], ['doc.epub', 'md']])
   test(`${n} → ${a}`, async () => assert.match(await convertir([n], a), /^Guardado/));
+test('jpg más ligero', async () => {
+  elegidos = ['foto.jpg'];
+  await p.click('#elegir');
+  await p.waitForSelector('.ficha .lleno');
+  await p.evaluate(() => { const i = document.querySelector('.ficha input[value=jpg]'); i.click(); i.form.tope.value = '0,03'; });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'movil-tope.png'), fullPage: true });
+  await p.locator('.ficha .lleno').evaluate(e => e.click());
+  await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
+  assert.ok(statSync(join(salida, 'foto.jpg')).size <= 30000);
+});
 test('avisa de la versión nueva', async () => {
   assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 9.9.9');
   await p.click('#novedad button');

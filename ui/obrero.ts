@@ -6,7 +6,7 @@ import { unzlibSync, zlibSync } from 'fflate';
 import type { Calidad } from './formatos';
 
 export type Encargo =
-  | { que: 'imagen'; datos: Uint8Array; de: string; a: string; calidad: Calidad }
+  | { que: 'imagen'; datos: Uint8Array; de: string; a: string; calidad: Calidad; tope: number }
   | { que: 'comprimido'; datos: Uint8Array; de: string; a: string }
   | { que: 'fuente'; datos: Uint8Array; de: string; a: string };
 
@@ -28,9 +28,29 @@ async function imagen(e: Extract<Encargo, { que: 'imagen' }>, wasm: Uint8Array):
     if (e.de === 'ico') cuadros = [cuadros.reduce((m, x) => x.width > m.width ? x : m)];
     else if (e.de !== 'tiff' && !animada) cuadros = [cuadros[0]];   // el tiff puede ser un escaneo de varias páginas
     for (const c of cuadros) preparar(c, e);
-    if (animada) return [col.write(formato(e.a), d => d.slice())];
-    return cuadros.map(c => c.write(formato(e.a), d => d.slice()));
+    if (animada) return [ajustar(e, cuadros, () => col.write(formato(e.a), d => d.slice()))];
+    return cuadros.map(c => ajustar(e, [c], () => c.write(formato(e.a), d => d.slice())));
   });
+}
+/** La mejor calidad que no pase del tope. Si ni bajándola cabe, encoge la imagen */
+function ajustar(e: { a: string; tope: number }, cuadros: IMagickImage[], escribir: () => Uint8Array): Uint8Array {
+  let mejor = escribir();
+  if (!e.tope || mejor.length <= e.tope) return mejor;
+  const primera = mejor.length;
+  const con = (q: number) => { for (const c of cuadros) c.quality = q; return escribir(); };
+  const suelo = Math.round(CALIDAD[e.a].ligera * .75);
+  for (let i = 0; (mejor = con(suelo)).length > e.tope; i++) {
+    const k = Math.min(.9, Math.sqrt(e.tope / mejor.length) * .97), { width, height } = cuadros[0];
+    if (i > 7 || Math.min(width, height) * k < 16) throw Error('No he conseguido que ocupe tan poco. Prueba con un poco más.');
+    for (const c of cuadros) c.resize(Math.round(width * k), Math.round(height * k));
+  }
+  // entre lo que cabe y lo que no, se apunta a ojo por tamaño: un AVIF grande tarda segundos en cada intento
+  let bajo = suelo, alto = CALIDAD[e.a].alta, pasa = Math.log(primera);
+  for (let i = 0; i < 5 && alto - bajo > 2 && mejor.length < e.tope * .88; i++) {
+    const cabe = Math.log(mejor.length), q = Math.round(bajo + (alto - bajo) * Math.min(.85, Math.max(.15, (Math.log(e.tope * .95) - cabe) / (pasa - cabe)))), r = con(q);
+    if (r.length <= e.tope) { mejor = r; bajo = q; } else { pasa = Math.log(r.length); alto = q; }
+  }
+  return mejor;
 }
 function preparar(c: IMagickImage, e: { a: string; calidad: Calidad }) {
   c.autoOrient();
