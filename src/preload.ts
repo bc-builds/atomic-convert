@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('ordenador', {
   movil: false,
   estado: () => pedir('estado'),
   novedad: () => pedir('novedad'),
+  buscar: () => pedir('buscar'),
   actualizar: () => { void pedir('actualizar'); },
   compartidos: () => pedir('compartidos'),
   alLlegar: (f: () => void) => { ipcRenderer.on('llegan', () => f()); },

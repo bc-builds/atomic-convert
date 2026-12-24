@@ -10,6 +10,7 @@ Set-Content (Join-Path (Split-Path $app) 'resources/app-update.yml') "provider: 
 $web = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', 'salida' -PassThru -RedirectStandardError web.log
 try {
   foreach ($i in 1..30) { try { [void](Invoke-WebRequest http://127.0.0.1:8099/latest.yml); break } catch { Start-Sleep 1 } }
+  if ((Get-Content salida/latest.yml -Raw) -notmatch 'releaseNotes:[\s\S]*"n"') { throw 'latest.yml va sin novedades' }
   $p = Start-Process $app -PassThru
   $bajada = Join-Path $env:LOCALAPPDATA 'atomic-convert-updater/pending/update-info.json'
   foreach ($i in 1..60) { Start-Sleep 1; if (Test-Path $bajada) { break } }

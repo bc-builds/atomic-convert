@@ -24,6 +24,7 @@ android {
         // Dónde mirar si hay versión nueva. Sin repositorio no mira
         buildConfigField("String", "REPOSITORIO", "\"${findProperty("repositorio") ?: ""}\"")
         buildConfigField("String", "API", "\"https://api.github.com\"")
+        buildConfigField("String", "WEB", "\"https://github.com/\"")
     }
     buildFeatures.buildConfig = true
     // La interfaz es la misma que la del ordenador. Antes hay que montarla: npm run build
@@ -46,7 +47,8 @@ android {
         keyPassword = firma.getProperty("clave")
     }
     buildTypes.getByName("debug") {
-        buildConfigField("String", "API", "\"http://10.0.2.2:8124\"")   // el ordenador, visto desde el emulador: test/android.mjs
+        buildConfigField("String", "API", "\"http://10.0.2.2:8124\"")
+        buildConfigField("String", "WEB", "\"http://10.0.2.2:8124/\"")   // el ordenador, visto desde el emulador: test/android.mjs
     }
     buildTypes.getByName("release") {
         isMinifyEnabled = false

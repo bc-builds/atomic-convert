@@ -29,6 +29,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var motor: Motor
+    private lateinit var novedad: Novedad
     private val hilos = Executors.newCachedThreadPool()
     private val llegados = ArrayList<Uri>()   // con «Compartir», a la espera de que la interfaz los pida
     private var eligiendo = 0   // la petición que espera a que elijas archivos
@@ -38,6 +39,7 @@ class MainActivity : Activity() {
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
         motor = Motor(applicationContext)
+        novedad = Novedad(applicationContext)
         if (estado == null) recoger(intent)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)   // para test/android.mjs
         web = WebView(this).apply {
@@ -158,8 +160,11 @@ class MainActivity : Activity() {
             if (que == "elegir") return runOnUiThread { elegir(n) }
             responder(n) {
                 when (que) {
-                    "estado" -> JSONObject().put("carpeta", "Descargas/Atomic Convert").put("oficina", false)
-                    "novedad" -> Novedad.buscar()
+                    "estado" -> JSONObject().put("carpeta", "Descargas/Atomic Convert").put("oficina", false).put("version", BuildConfig.VERSION_NAME)
+                        .put("usada", packageManager.getPackageInfo(packageName, 0).run { firstInstallTime != lastUpdateTime })
+                    "novedad" -> novedad.buscar()
+                    "bajar" -> { novedad.bajar { aLaInterfaz("avance($n, $it, 0)") }; null }
+                    "actualizar" -> { novedad.instalar(); null }
                     "compartidos" -> lista(synchronized(llegados) { llegados.toList().also { llegados.clear() } })
                     "crear" -> motor.crear()
                     "publicar" -> motor.publicar(d.getString("salida"), d.getString("subcarpeta"), d.getString("nombre"))
@@ -177,16 +182,6 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun cancelar() = motor.cancelar()
-
-        /** Abre en el navegador la descarga de la versión nueva. */
-        @JavascriptInterface
-        fun actualizar(url: String) = runOnUiThread {
-            if (url.startsWith(Novedad.WEB)) try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (e: ActivityNotFoundException) {
-                Toast.makeText(this@MainActivity, "No tienes navegador", Toast.LENGTH_LONG).show()
-            }
-        }
 
         @JavascriptInterface
         fun compartir(ids: String) = runOnUiThread {

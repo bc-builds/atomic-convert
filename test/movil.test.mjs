@@ -11,11 +11,13 @@ const raiz = join(import.meta.dirname, '..'), M = process.env.MUESTRAS ?? mkdtem
 if (!process.env.MUESTRAS) execFileSync('bash', [join(raiz, 'test/muestras.sh'), M, join(raiz, 'ui/fonts/x')]);
 const salida = process.env.SALIDA ?? mkdtempSync(join(tmpdir(), 'movil-')), O = 'https://atomicconvert.invalid';
 const archivos = new Map();
-let nav, p, elegidos = [];
+const novedades = JSON.parse(readFileSync(join(raiz, 'ui/novedades.json'), 'utf8')), lineas = q => p.locator(q + ' li').allTextContents();
+let nav, p, elegidos = [], lista = false, conDatos = true, falla = false, bajadas = 0, instalada = false;
 const apuntar = (ruta, nombre) => { const id = 'a' + archivos.size; archivos.set(id, ruta); return { id, nombre, bytes: statSync(ruta).size }; };
 const hacer = {
-  estado: () => ({ carpeta: 'Descargas/Atomic Convert', oficina: false }), compartidos: () => [], elegir: () => elegidos.map(n => apuntar(join(M, n), n)),
-  novedad: () => ({ version: '9.9.9', url: 'https://github.com/x.apk' }),
+  estado: () => ({ carpeta: 'Descargas/Atomic Convert', oficina: false, usada: true, version: '0.2.0' }), compartidos: () => [], elegir: () => elegidos.map(n => apuntar(join(M, n), n)),
+  novedad: () => ({ version: '9.9.9', bytes: 71e6, lista, conDatos, notas: JSON.stringify([{ n: 999, movil: ['Vuela <b>solo</b>'], pc: ['Esto no'] }, { n: 998, pc: ['Ni esto'] }, ...novedades]) }),
+  bajar: () => { bajadas++; if (falla) throw Error('No se ha podido bajar'); lista = true; }, actualizar: () => { instalada = lista; },
   crear: () => { const s = 's' + Math.random().toString(36).slice(2); writeFileSync(join(salida, s), ''); return s; },
   publicar: d => { const f = join(salida, d.nombre); writeFileSync(f, readFileSync(join(salida, d.salida))); return apuntar(f, d.nombre); },
 };
@@ -35,7 +37,7 @@ before(async () => {
   await p.exposeFunction('_trozo', (s, b) => appendFileSync(join(salida, s), Buffer.from(b, 'base64')));
   await p.addInitScript(() => {
     let cola = Promise.resolve();
-    window.Nativo = { pedir: (n, que, d) => { cola = cola.then(async () => window.responder(n, await window._pedir(que, d))); }, trozo: (s, b) => { cola = cola.then(() => window._trozo(s, b)); return true; }, actualizar(u) { window._url = u; }, cancelar() {}, compartir() {}, trabajando() {} };
+    window.Nativo = { pedir: (n, que, d) => { cola = cola.then(async () => window.responder(n, await window._pedir(que, d))); }, trozo: (s, b) => { cola = cola.then(() => window._trozo(s, b)); return true; }, cancelar() {}, compartir() {}, trabajando() {} };
   });
   await p.goto(O + '/');
   await p.waitForSelector('#carpeta:not([hidden])');
@@ -74,9 +76,29 @@ test('jpg más ligero', async () => {
   assert.ok(statSync(join(salida, 'foto.jpg')).size <= 30000);
 });
 test('avisa de la versión nueva', async () => {
-  assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 9.9.9');
-  await p.click('#novedad button');
-  assert.equal(await p.evaluate(() => window._url), 'https://github.com/x.apk');
+  assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 9.9.9 (71,0 MB)');
+  assert.equal(bajadas, 0);   // con datos no baja nada sin permiso
+  assert.deepEqual(await lineas('#novedad'), ['Vuela <b>solo</b>']);   // solo lo que aún no tiene, y solo lo del móvil
+  falla = true; await p.click('#novedad button'); await p.waitForSelector('#aviso:not([hidden])');
+  assert.equal(await p.innerText('#novedad button'), 'Descargar');
+  falla = false; await p.click('#novedad button');
+  await p.getByText('Versión 9.9.9 lista.', { exact: true }).waitFor();
+  await p.click('#novedad button:has-text("Instalar")');
+  await p.waitForTimeout(200); assert.ok(instalada);
+  lista = conDatos = false; bajadas = 0; await p.reload();   // con wifi, sola
+  await p.click('#version button'); await p.getByText('Versión 9.9.9 lista.', { exact: true }).waitFor(); assert.equal(bajadas, 1);
+  assert.match(await p.innerText('#version'), /^Versión 0\.2\.0\. /);
+});
+test('novedades: una vez tras actualizar, y nunca recién instalada', async () => {
+  const cargar = async () => { await p.reload(); await p.waitForSelector('#novedad:not([hidden])'); };
+  assert.deepEqual(await lineas('#nuevo'), novedades.slice(0, 3).flatMap(x => x.movil ?? []));
+  if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'movil-novedades.png') });
+  await cargar(); assert.ok(await p.isVisible('#nuevo'));   // hasta que no se le da a Vale, sigue
+  await p.click('#nuevo button'); assert.ok(!await p.isVisible('#nuevo'));
+  await cargar(); assert.ok(!await p.isVisible('#nuevo'));
+  await p.evaluate(() => { localStorage.novedades = 0; }); await cargar(); assert.ok(await p.isVisible('#nuevo'));
+  await p.evaluate(() => localStorage.clear()); hacer.estado = () => ({ carpeta: 'Descargas/Atomic Convert', oficina: false, usada: false, version: '0.2.0' });
+  await cargar(); assert.ok(!await p.isVisible('#nuevo'));
 });
 test('un pptx avisa de que va en el ordenador', async () => { elegidos = ['charla.pptx']; await p.click('#elegir'); await p.waitForSelector('#aviso:not([hidden])'); assert.match(await p.innerText('#aviso'), /solo va en el ordenador/); });
 test('sigue sin salirse', async () => { assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'movil-fin.png'), fullPage: true }); });

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { _electron } from 'playwright-core';
 
-const M = mkdtempSync(join(tmpdir(), 'ñu muestras ')), salida = mkdtempSync(join(tmpdir(), 'salida '));
+const M = mkdtempSync(join(tmpdir(), 'ñu muestras ')), salida = mkdtempSync(join(tmpdir(), 'salida ')), datos = mkdtempSync(join(tmpdir(), 'datos '));
 const ff = process.platform === 'win32' ? join(dirname(process.env.APP), 'resources', 'ffmpeg.exe') : 'ffmpeg';
 const video = ['-f', 'lavfi', '-i', 'testsrc2=s=320x240:d=2', '-f', 'lavfi', '-i', 'sine=440:d=2'];
 execFileSync(ff, ['-v', 'error', ...video, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(M, 'clip año.mp4')]);
@@ -15,7 +15,7 @@ writeFileSync(join(M, 'nota.md'), '# Otoño\n\nHola **Núñez**\n\n- uno\n- dos\
 writeFileSync(join(M, 'raro.xyz'), 'x');
 writeFileSync(join(M, 'tabla.csv'), 'Código;Nombre\n00123;Peña\n');
 
-const app = await _electron.launch({ executablePath: process.env.APP, args: process.env.ARGUMENTOS?.split(' ') ?? [], env: { ...process.env, ATOMIC_CONVERT_CARPETA: salida } });
+const app = await _electron.launch({ executablePath: process.env.APP, args: process.env.ARGUMENTOS?.split(' ') ?? [], env: { ...process.env, ATOMIC_CONVERT_CARPETA: salida, ATOMIC_CONVERT_DATOS: datos } });
 try {
   const p = await app.firstWindow();
   p.on('console', m => { if (m.type() === 'error') console.log('consola:', m.text().slice(0, 300)); });
@@ -38,6 +38,7 @@ try {
 
   // que no pase de 0,05 MB, y sin cambiar de formato
   await p.setInputFiles('#archivos', join(M, 'clip año.mp4'));
+  await p.waitForSelector('.ficha input[value=mp4]', { state: 'attached', timeout: 15000 });
   await p.evaluate(() => { const i = document.querySelector('.ficha input[value=mp4]'); i.click(); i.form.tope.value = '0,05'; i.form.querySelector('.lleno').click(); });
   await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 90000 });
   const chico = readFileSync(join(salida, 'clip año.mp4'));
@@ -47,15 +48,31 @@ try {
   // archivos que llegan de fuera con la app abierta
   const llegan = async (n, titulo) => { await p.locator('.ficha h2', { hasText: titulo }).waitFor({ timeout: 30000 }); console.log(`${n}: ${titulo}`); await p.locator('.ficha .quitar').click(); };
   for (const n of ['foto.png', 'otra.png']) writeFileSync(join(M, n), readFileSync(join(M, 'foto.png')));
-  for (const n of ['foto.png', 'otra.png']) execFileSync(process.env.APP, [...process.env.ARGUMENTOS?.split(' ') ?? [], join(M, n)], { timeout: 20000 });
+  for (const n of ['foto.png', 'otra.png']) execFileSync(process.env.APP, [...process.env.ARGUMENTOS?.split(' ') ?? [], join(M, n)], { timeout: 20000, env: { ...process.env, ATOMIC_CONVERT_DATOS: datos } });
   await p.waitForTimeout(500);
   await llegan('Abierta dos veces más', '2 imágenes');
   if (process.platform === 'win32') {   // el clic derecho de verdad, por el Explorador
     execFileSync('pwsh', ['-NoProfile', '-File', join(import.meta.dirname, 'clic-derecho.ps1'), M], { stdio: 'inherit', timeout: 60000 });
     await llegan('Clic derecho', '2 imágenes');
   }
+  assert.ok(!await p.isVisible('#nuevo'));   // recién instalada: nada que contar
+  await p.evaluate(() => localStorage.clear());   // como quien viene de una versión sin novedades
 } finally { await app.close(); }
+writeFileSync(join(datos, 'actualizar.log'), '');
 
 // y con la app cerrada
-const otra = await _electron.launch({ executablePath: process.env.APP, args: [...process.env.ARGUMENTOS?.split(' ') ?? [], join(M, 'clip año.mp4')] });
-try { await (await otra.firstWindow()).locator('.ficha h2', { hasText: 'clip año.mp4' }).waitFor({ timeout: 30000 }); console.log('Abierta con un archivo: bien'); } finally { await otra.close(); }
+const otra = await _electron.launch({ executablePath: process.env.APP, args: [...process.env.ARGUMENTOS?.split(' ') ?? [], join(M, 'clip año.mp4')], env: { ...process.env, ATOMIC_CONVERT_DATOS: datos } });
+try {
+  const p = await otra.firstWindow();
+  await p.locator('.ficha h2', { hasText: 'clip año.mp4' }).waitFor({ timeout: 30000 });
+  console.log('Abierta con un archivo: bien');
+  const pc = JSON.parse(readFileSync(join(import.meta.dirname, '../ui/novedades.json'), 'utf8')).slice(0, 3).flatMap(x => x.pc ?? []);
+  assert.deepEqual(await p.locator('#nuevo li').allTextContents(), pc);
+  if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'pc-novedades.png') });
+  await p.click('#nuevo button');
+  await p.reload();
+  await p.waitForSelector('#carpeta:not([hidden])');
+  await p.waitForTimeout(500);
+  assert.ok(!await p.isVisible('#nuevo'));
+  console.log('Novedades: una vez');
+} finally { await otra.close(); }

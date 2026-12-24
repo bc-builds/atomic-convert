@@ -53,7 +53,11 @@ Con cada cambio en `main`, GitHub Actions (`.github/workflows/versiones.yml`) co
 de verdad, la de Android en un emulador) y publica una versión en **Releases**. Si algo falla, no publica.
 El APK solo se publica si existe el secreto `FIRMA`: el zip con `firma.properties` y el `.jks`, en base64, igual que en Atomic Download.
 
-La de Windows baja la versión nueva por detrás y la instala al cerrarla. La de Android avisa y abre la descarga. Las dos solo si el repositorio es público.
+La de Windows baja la versión nueva por detrás y la instala al cerrarla. La de Android la baja con wifi (con datos pregunta antes) y se instala con un toque;
+la primera vez hay que darle permiso para instalar apps. Las dos solo si el repositorio es público.
+
+Para contar lo que trae una versión, añade arriba en `ui/novedades.json` una entrada con el `n` siguiente (`pc`, `movil` o las dos). Sale en el aviso
+de versión nueva, una vez tras actualizar y en Releases. Sin entrada nueva, no sale nada.
 
 ## Por dentro
 

@@ -73,6 +73,9 @@
       "artifactName": "Atomic-Convert-Instalador-${version}.exe",
       "include": "dist/menu.nsh"
     },
+    "releaseInfo": {
+      "releaseNotesFile": "ui/novedades.json"
+    },
     "publish": {
       "provider": "github",
       "owner": "bc-builds",

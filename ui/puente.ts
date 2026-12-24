@@ -1,14 +1,20 @@
 // Lo que la interfaz le pide al aparato. En el ordenador responde Electron (src/preload.ts); en Android, Kotlin.
 export interface Entrada { id: string; nombre: string; bytes: number }
 export interface Salida { id: string; nombre: string; bytes: number }
+/** `notas` es su novedades.json; `conDatos`, que esta conexión se paga */
+export interface Nueva { version: string; notas?: string; lista?: boolean; bytes?: number; conDatos?: boolean }
 export type Avance = (segundos: number, pasada: number) => void;
 export interface Puente {
   movil: boolean;
-  estado(): Promise<{ carpeta: string; oficina: boolean }>;
-  /** La versión nueva, si la hay. En el ordenador contesta cuando ya está bajada */
-  novedad(): Promise<{ version: string; url?: string } | null>;
-  /** La instala (ordenador) o abre su descarga (Android) */
-  actualizar(url?: string): void;
+  /** `usada`: ya estaba instalada de antes, así que esta versión es una actualización */
+  estado(): Promise<{ carpeta: string; oficina: boolean; usada: boolean; version: string }>;
+  /** La versión nueva, si la hay. En el ordenador se baja sola y contesta cuando ya está; en Android, según `lista`, puede faltar `bajar` */
+  novedad(): Promise<Nueva | null>;
+  bajar?(avance: Avance): Promise<void>;
+  /** Solo ordenador: mira ahora mismo y cuenta lo que hay */
+  buscar?(): Promise<string>;
+  /** Instala la que está bajada */
+  actualizar(): Promise<void>;
   leer(id: string): Promise<Uint8Array>;
   guardar(subcarpeta: string, nombre: string, datos: Uint8Array): Promise<Salida>;
   /** Lo que ffmpeg cuenta de un archivo, en crudo */
@@ -38,7 +44,6 @@ interface Kotlin {
   trozo(salida: string, base64: string): boolean;
   cancelar(): void;
   compartir(ids: string): void;
-  actualizar(url: string): void;
   trabajando(quedan: number): void;
 }
 declare global { interface Window { Nativo?: Kotlin; ordenador?: Puente; responder?: unknown; avance?: unknown } }
@@ -60,7 +65,8 @@ function android(k: Kotlin): Puente {
     movil: true,
     estado: () => pedir('estado'),
     novedad: () => pedir('novedad'),
-    actualizar: url => k.actualizar(url!),
+    bajar: avance => pedir('bajar', {}, avance),
+    actualizar: () => pedir('actualizar'),
     async leer(id) {
       const r = await fetch('/entrada/' + id);
       if (!r.ok) throw Error('No puedo leer el archivo. ¿Sigue donde estaba?');

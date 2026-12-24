@@ -17,13 +17,19 @@
   <p class="lema"><img src="logo.svg" alt="" width="56" height="56"><span class="banda">atomic convert_</span></p>
   <h1><span class="banda" id="titular">Suelta<br>archivos</span><span class="cursor" aria-hidden="true"></span></h1>
   <div class="caja">
-    <div id="novedad" role="status" hidden><p></p><button type="button" class="accion"></button></div>
+    <div id="novedad" role="status" hidden><p></p><button type="button" class="accion"></button><ul hidden></ul></div>
+    <div id="nuevo" role="status" hidden>
+      <h2>Novedades</h2>
+      <ul></ul>
+      <button type="button" class="accion">Vale</button>
+    </div>
     <p class="intro"><span class="banda">Fotos, vídeos, audio, documentos, hojas y más. Uno o varios a la vez. No sale nada de tu aparato.</span></p>
     <button id="elegir" class="lleno">Elegir archivos</button>
     <input id="archivos" type="file" multiple hidden>
     <div id="aviso" role="alert" hidden></div>
     <div id="fichas"></div>
     <p class="pie" id="carpeta" hidden><span class="banda"></span><button type="button" class="accion" id="cambiar" hidden>Cambiar carpeta</button></p>
+    <p class="pie" id="version" hidden><span class="banda"></span><button type="button" class="accion">Buscar ahora</button></p>
   </div>
   <section id="trabajos" class="casillas" aria-label="Conversiones"></section>
   <details class="caja" id="catalogo">

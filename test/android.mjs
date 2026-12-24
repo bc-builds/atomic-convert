@@ -1,6 +1,7 @@
 // En un emulador con la app ya instalada: le comparte archivos como haría la galería, convierte y mira lo que queda en Descargas
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,9 +28,10 @@ const compartir = (n, tipo) => {
   const u = 'content://media/external/file/' + ids[n];
   adb('shell', `am start -W -n app.atomicconvert/.MainActivity -a android.intent.action.SEND -d ${u} -t ${tipo} --eu android.intent.extra.STREAM ${u} --grant-read-uri-permission`);
 };
-// hace de GitHub: la app tiene que avisar de esta versión
-const github = createServer((q, s) => s.end(q.url === `/repos/${process.env.GITHUB_REPOSITORY}/releases/latest`
-  ? JSON.stringify({ tag_name: 'v0.9.0', assets: ['arm64-v8a', 'x86_64'].map(a => ({ name: `Atomic-Convert-0.9.0-${a}.apk`, browser_download_url: `https://github.com/${a}.apk` })) }) : '{}')).listen(8124);
+// hace de GitHub: sirve una versión más nueva de verdad (NUEVA), y la app tiene que bajarla e instalarla
+const apk = readFileSync(process.env.NUEVA), nueva = process.env.VERSION_NUEVA, movilNovedades = JSON.parse(readFileSync(join(import.meta.dirname, '../ui/novedades.json'), 'utf8')).slice(0, 3).flatMap(x => x.movil ?? []);
+const github = createServer((q, s) => q.url === '/app.apk' ? s.writeHead(200, { 'content-length': apk.length }).end(apk) : s.end(q.url === `/repos/${process.env.GITHUB_REPOSITORY}/releases/latest`
+  ? JSON.stringify({ tag_name: 'v' + nueva, body: '## Novedades\r\n- x\r\n\r\n<!--novedades [{"n":999,"movil":["Algo --> nuevo"]}]-->\r\n', assets: ['arm64-v8a', 'x86_64'].map(a => ({ name: `Atomic-Convert-${nueva}-${a}.apk`, size: apk.length, digest: 'sha256:' + createHash('sha256').update(apk).digest('hex'), browser_download_url: 'http://10.0.2.2:8124/' + (a === 'x86_64' ? 'app.apk' : 'no') })) }) : '{}')).listen(8124);
 const [movil] = await _android.devices();
 let p;
 for (const [n, tipo, ...aes] of muestras) for (const a of aes) {
@@ -66,9 +68,26 @@ assert.match(sh('pdftotext', join(D, 'nota.pdf'), '-'), /Otoño en Núñez/);
 assert.match(readFileSync(join(D, 'nota.txt'), 'utf8'), /Otoño en Núñez/);
 assert.match(sh('file', join(D, 'foto.webp')), /320x240/);
 await p.waitForSelector('#novedad:not([hidden])');
-assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 0.9.0');
-assert.equal(await p.evaluate(() => new Promise(r => { window._r = window.responder; window.responder = (n, x) => n === 9999 ? r(x.datos.url) : window._r(n, x); Nativo.pedir(9999, 'novedad', '{}'); })), 'https://github.com/x86_64.apk');
+if (await p.innerText('#novedad button') === 'Descargar') { console.log('Red con datos: pregunta'); await p.locator('#novedad button').evaluate(b => b.click()); }
+await p.getByText(`Versión ${nueva} lista.`, { exact: true }).waitFor({ timeout: 60000 });
+assert.equal(await p.locator('#novedad li').textContent(), 'Algo --> nuevo');
+assert.ok(!await p.isVisible('#nuevo'));   // recién instalada
 assert.equal(await p.evaluate(() => fetch('https://github.com/').then(r => r.status, () => 'sin red')), 'sin red');   // la interfaz no sale a internet
-console.log('Avisa de la versión nueva');
+console.log('Baja la versión nueva');
+await p.evaluate(() => localStorage.clear());   // como quien viene de una versión sin novedades
+await new Promise(r => setTimeout(r, 3000));
+adb('shell', 'appops set app.atomicconvert REQUEST_INSTALL_PACKAGES allow');   // el permiso que se da la primera vez
+p.locator('#novedad button').evaluate(b => b.click()).catch(() => {});   // se cierra a medio contestar
+const puesta = () => /versionName=(\S+)/.exec(adb('shell', 'dumpsys package app.atomicconvert'))[1];
+for (let i = 0; i < 60 && puesta() !== nueva; i++) await new Promise(r => setTimeout(r, 1000));
+assert.equal(puesta(), nueva);
+console.log('Actualizada sola a la', puesta());
+await new Promise(r => setTimeout(r, 3000));
+assert.match(adb('shell', 'dumpsys notification --noredact'), /Actualizada a la/);
+adb('shell', 'am start -W -n app.atomicconvert/.MainActivity');
+const q = await (await movil.webView({ pkg: 'app.atomicconvert' }, { timeout: 60000 })).page();
+await q.waitForSelector('#nuevo:not([hidden])', { timeout: 30000 });
+assert.deepEqual(await q.locator('#nuevo li').allTextContents(), movilNovedades);
+console.log('Novedades tras actualizar');
 await movil.close();
 github.close();

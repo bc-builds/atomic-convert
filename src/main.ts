@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { mkdir, mkdtemp, open, readdir, readFile, rename, copyFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { instalar, novedad, vigilar } from './actualizar';
+import { buscar, instalar, novedad, vigilar, yaUsada } from './actualizar';
 
 const UI = join(__dirname, 'ui');
 const win = process.platform === 'win32';
@@ -17,6 +17,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 app.commandLine.appendSwitch('disable-component-update');   // Chromium no baja nada por su cuenta
 app.setAppUserModelId('app.atomicconvert');
 if (process.env.ATOMIC_CONVERT_DATOS) app.setPath('userData', process.env.ATOMIC_CONVERT_DATOS);
+const usada = yaUsada();
 
 // Con el clic derecho Windows abre la app una vez por archivo: las de más le pasan el suyo a la primera y se cierran
 const esArchivo = (r: string) => { try { return isAbsolute(r) && statSync(r).isFile(); } catch { return false; } };
@@ -83,8 +84,9 @@ function correr(prog: string, args: string[], alSalir?: (s: string) => void): Pr
 }
 
 const acciones: Record<string, (...d: any[]) => unknown> = {
-  estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice() }),
+  estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice(), usada, version: app.getVersion() }),
   novedad: () => novedad,
+  buscar: () => buscar().catch(() => { throw new Aviso('No he podido mirar si hay versión nueva. Revisa tu conexión y prueba otra vez.'); }),
   actualizar: () => instalar(),
   compartidos: async () => (await Promise.allSettled(llegados.splice(0).map(apuntar))).flatMap(x => x.status === 'fulfilled' ? [x.value] : []),
   registrar: (r: string) => apuntar(r),

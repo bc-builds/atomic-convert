@@ -1,8 +1,9 @@
 import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo más nuevo de JavaScript
+import lista from './novedades.json';
 import { admitidos, conCalidad, extension, EXTENSIONES, familia, MISMO, NOMBRES, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
 import { convertir, juntar } from './motores';
 import { pararObrero, type Trabajo as Encargo } from './motores/comun';
-import { puente, type Entrada, type Salida } from './puente';
+import { puente, type Avance, type Entrada, type Nueva, type Salida } from './puente';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let oficina = false;
@@ -21,6 +22,8 @@ function avisar(...textos: string[]) {
 }
 
 // ---- lo que sueltas se junta por tipo, y cada tipo elige su formato ----
+type Novedades = { n: number; pc?: string[]; movil?: string[] }[];
+const NOVEDADES: Novedades = lista;
 interface Suelto { ent: Entrada; de: string }
 const tandas = new Map<Familia, { sueltos: Suelto[]; e: HTMLElement }>();
 const VISIBLES = ['png', 'jpg', 'webp', 'avif', 'gif', 'bmp', 'svg', 'ico'];
@@ -237,13 +240,65 @@ async function arrancar() {
   puente.alLlegar?.(mirar);
   (window as unknown as { mirarCompartidos: unknown }).mirarCompartidos = mirar;   // la llama Kotlin cuando llega algo con la app ya abierta
   mirar();
-  const n = await puente.novedad().catch(() => null);
-  if (!n) return;
-  $('novedad').firstElementChild!.textContent = puente.movil ? `Hay versión nueva: ${n.version}` : `Versión ${n.version} lista. Se instala al cerrar la app.`;
-  $('novedad').lastElementChild!.replaceWith(boton(puente.movil ? 'Descargar' : 'Reiniciar ahora', () => {
-    if (!puente.movil && enMarcha) return avisar('Espera a que acabe la conversión y vuelve a darle');
-    puente.actualizar(n.url);
-  }));
+  contarNovedades(s.usada);
+  $('version').firstElementChild!.textContent = `Versión ${s.version}. ${puente.movil ? 'Las nuevas se bajan solas con wifi.' : 'Se actualiza sola.'}`;
+  $('version').hidden = false;
+  const buscar = $('version').querySelector('button')!;
+  buscar.onclick = async () => {
+    buscar.disabled = true;
+    avisar(await (puente.buscar?.() ?? mirarVersion()).catch(e => (e as Error).message));
+    buscar.disabled = false;
+  };
+  void mirarVersion().catch(() => {});   // sin internet no pasa nada: se vuelve a mirar luego
+  if (puente.movil) setInterval(() => void mirarVersion().catch(() => {}), 3_600_000);
+}
+
+// ---- versión nueva: se baja por detrás, sin gastar datos sin permiso, y se instala cuando tú digas ----
+let bajando = '';
+async function mirarVersion(): Promise<string> {
+  if (bajando) return `Bajando la ${bajando}. Te aviso cuando esté.`;
+  const n = await puente.novedad();
+  if (!n) return 'Tienes la última versión.';
+  if (puente.bajar && !n.lista && !n.conDatos) { void bajarVersion(n).catch(() => {}); return `Bajando la ${n.version}. Te aviso cuando esté.`; }
+  pintarVersion(n);
+  return `Hay versión nueva: ${n.version}. La tienes arriba.`;
+}
+async function bajarVersion(n: Nueva, alAvanzar: Avance = () => {}) {
+  if (bajando) return;
+  bajando = n.version;
+  try { await puente.bajar!(alAvanzar); n.lista = true; } finally { bajando = ''; pintarVersion(n); }
+}
+function pintarVersion(n: Nueva) {
+  const lista = n.lista || !puente.bajar;
+  $('novedad').querySelector('p')!.textContent = !lista ? `Hay versión nueva: ${n.version} (${peso(n.bytes ?? 0)})` : `Versión ${n.version} lista.${puente.movil ? '' : ' Se instala al cerrar la app.'}`;
+  const b = boton(!lista ? 'Descargar' : puente.movil ? 'Instalar' : 'Reiniciar ahora', () => {
+    if (lista && (enMarcha || cola.length)) return avisar('Espera a que acabe la conversión y vuelve a darle');
+    b.disabled = !lista;
+    (lista ? puente.actualizar() : bajarVersion(n, p => { b.textContent = `Bajando ${p} %`; })).catch(e => avisar((e as Error).message));
+  });
+  $('novedad').querySelector('button')!.replaceWith(b);
+  try {
+    pintarNovedades('novedad', JSON.parse(n.notas ?? '[]'), NOVEDADES[0].n);
+  } catch { /* sin la lista, el aviso vale igual */ }
   $('novedad').hidden = false;
+}
+
+// ---- novedades: lo que trae la versión que viene, y una vez tras actualizar lo que trae esta ----
+/** Lo posterior a `vista`, que en este aparato puede no ser nada */
+function pintarNovedades(donde: string, lista: Novedades, vista: number): boolean {
+  const lineas = lista.filter(x => x.n > vista).slice(0, 3).flatMap(x => x[puente.movil ? 'movil' : 'pc'] ?? []), ul = $(donde).querySelector('ul')!;
+  ul.replaceChildren(...lineas.map(l => crear('li', '', String(l))));
+  return !(ul.hidden = !lineas.length);
+}
+function contarNovedades(usada: boolean) {
+  const ultima = NOVEDADES[0].n;
+  let vista = 0;   // las versiones de antes de este mensaje no apuntaban nada
+  try {
+    if (localStorage.novedades == null && !usada) localStorage.novedades = ultima;   // recién instalada: para quien empieza todo es nuevo
+    vista = +(localStorage.novedades ?? 0);
+  } catch { return; }
+  if (!pintarNovedades('nuevo', NOVEDADES, vista)) return;
+  $('nuevo').querySelector('button')!.onclick = () => { localStorage.novedades = ultima; $('nuevo').hidden = true; };
+  $('nuevo').hidden = false;
 }
 void arrancar();

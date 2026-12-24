@@ -3,9 +3,17 @@
 #tirador:not([hidden]) + main { padding-top: 64px; }
 .intro { margin: 0 0 14px; }
 .accion { min-height: 0; padding: 11px 14px; line-height: 1; margin-right: -1px; }
-#novedad { display: flex; align-items: stretch; justify-content: space-between; border: 1px solid var(--b); background: var(--n); margin-bottom: 24px; }
-#novedad p { margin: 0; padding: 9px 14px; align-self: center; }
+#novedad { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; border: 1px solid var(--b); background: var(--n); margin-bottom: 24px; }
+#novedad p { flex: 1; margin: 0; padding: 9px 14px; align-self: center; }
 #novedad .accion { border-width: 0 0 0 1px; margin: 0; flex: none; }
+#novedad ul { flex: 1 0 100%; padding: 12px 14px 14px; border-top: 1px solid var(--b); }
+#nuevo { margin: 0 0 24px; padding: 18px 20px 20px; border: 1px solid var(--b); background: var(--n); }
+#nuevo ul { margin: 10px 0 16px; }
+#novedad ul, #nuevo ul { list-style: none; font-size: 13px; }
+#novedad ul { margin: 0; }
+#nuevo ul { padding: 0; }
+#novedad li, #nuevo li { padding-left: 2ch; text-indent: -2ch; margin-top: 4px; }
+#novedad li::before, #nuevo li::before { content: "+ "; }
 #aviso { margin: 20px 0 0; }
 #aviso p { margin: 0 0 6px; }
 #aviso span { background: var(--b); color: var(--n); padding: 3px 10px; box-decoration-break: clone; -webkit-box-decoration-break: clone; overflow-wrap: anywhere; }

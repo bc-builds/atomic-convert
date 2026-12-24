@@ -1,0 +1,18 @@
+[
+  {
+    "n": 1,
+    "pc": [
+      "Tamaño máximo: pide que un vídeo, foto o audio no pase de 10 MB, o de lo que quieras.",
+      "Mismo formato, menos peso: un MP4 puede salir como MP4 más ligero.",
+      "Clic derecho en tus archivos: «Convertir con Atomic Convert».",
+      "Botón «Buscar ahora» para ver si hay versión nueva.",
+      "Este mensaje: saldrá una vez cuando haya algo nuevo."
+    ],
+    "movil": [
+      "Tamaño máximo: pide que un vídeo, foto o audio no pase de 10 MB, o de lo que quieras.",
+      "Mismo formato, menos peso: un MP4 puede salir como MP4 más ligero.",
+      "Se actualiza desde la propia app: baja la versión con wifi y la instalas con un toque.",
+      "Este mensaje: saldrá una vez cuando haya algo nuevo."
+    ]
+  }
+]
