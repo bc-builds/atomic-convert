@@ -45,6 +45,7 @@ class MainActivity : Activity() {
         web = WebView(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true   // aquí se apunta qué novedades ya has visto
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.blockNetworkLoads = true
