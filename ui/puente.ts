@@ -4,6 +4,8 @@ export interface Entrada { id: string; nombre: string; bytes: number }
 export interface Salida { id: string; nombre: string; bytes: number; con?: string }
 /** `notas` es su novedades.json; `sola`, que se instala al cerrar; `conDatos`, que esta conexión se paga */
 export interface Nueva { version: string; notas?: string; sola?: boolean; lista?: boolean; bytes?: number; conDatos?: boolean }
+/** Solo de `desde` en adelante, `dura` segundos */
+export interface Trozo { desde: number; dura: number }
 export type Avance = (segundos: number, pasada: number) => void;
 export interface Puente {
   movil: boolean;
@@ -23,7 +25,7 @@ export interface Puente {
   /** Lo que ffmpeg cuenta de un archivo, en crudo */
   mirar(id: string): Promise<string>;
   /** Una o dos pasadas (la primera solo mide). Si el resultado pasa de `tope` no lo guarda y dice cuánto ha ocupado */
-  ffmpeg(id: string, pasadas: string[][], nombre: string, tope: number, avance: Avance): Promise<Salida | { sobra: number }>;
+  ffmpeg(id: string, pasadas: string[][], nombre: string, tope: number, corte: Trozo | null, avance: Avance): Promise<Salida | { sobra: number }>;
   cancelar(): void;
   abrir(id: string): Promise<void>;
   ensenar(id: string): Promise<void>;
@@ -88,7 +90,7 @@ function android(k: Kotlin): Puente {
       return pedir('publicar', { salida, subcarpeta, nombre });
     },
     mirar: id => pedir('mirar', { id }),
-    ffmpeg: (id, pasadas, nombre, tope, avance) => pedir('ffmpeg', { id, pasadas, nombre, tope }, avance),
+    ffmpeg: (id, pasadas, nombre, tope, corte, avance) => pedir('ffmpeg', { id, pasadas, nombre, tope, desde: corte?.desde ?? 0, dura: corte?.dura ?? 0 }, avance),
     cancelar: () => k.cancelar(),
     abrir: id => pedir('abrir', { id }),
     ensenar: id => pedir('ensenar', { id }),

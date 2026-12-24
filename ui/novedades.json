@@ -1,5 +1,16 @@
 [
   {
+    "n": 4,
+    "pc": [
+      "Recortar: en cada vídeo o audio, elige desde dónde y hasta dónde. También sin cambiar de formato.",
+      "Arreglado: algunos vídeos de móvil se quedaban colgados con «Tamaño máximo»."
+    ],
+    "movil": [
+      "Recortar: en cada vídeo o audio, elige desde dónde y hasta dónde. También sin cambiar de formato.",
+      "Arreglado: algunos vídeos de móvil se quedaban colgados con «Tamaño máximo»."
+    ]
+  },
+  {
     "n": 3,
     "pc": [
       "Vídeos más rápidos: si tu tarjeta gráfica sirve (NVIDIA, Intel o AMD), sale una casilla para usarla en MP4, MKV y MOV."

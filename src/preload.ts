@@ -26,10 +26,10 @@ contextBridge.exposeInMainWorld('ordenador', {
   leer: (id: string) => pedir('leer', id),
   guardar: (sub: string, nombre: string, datos: Uint8Array) => pedir('guardar', sub, nombre, datos),
   mirar: (id: string) => pedir('mirar', id),
-  ffmpeg: async (id: string, pasadas: string[][], nombre: string, tope: number, avance: (s: number, i: number) => void) => {
+  ffmpeg: async (id: string, pasadas: string[][], nombre: string, tope: number, corte: { desde: number; dura: number } | null, avance: (s: number, i: number) => void) => {
     const n = ++turno;
     avances.set(n, avance);
-    try { return await pedir('ffmpeg', id, pasadas, nombre, tope, n); } finally { avances.delete(n); }
+    try { return await pedir('ffmpeg', id, pasadas, nombre, tope, corte, n); } finally { avances.delete(n); }
   },
   cancelar: () => { void pedir('cancelar'); },
   abrir: (id: string) => pedir('abrir', id),

@@ -164,7 +164,7 @@ class Motor(private val ctx: Context) {
         StringBuilder().also { s -> correr(listOf("-i", copiar(id).path)) { s.append(it).append('\n') } }.toString()
 
     /** Una o dos pasadas (la primera solo mide). Si pasa de `tope` no lo publica y dice cuánto ha ocupado. */
-    fun ffmpeg(id: String, pasadas: JSONArray, nombre: String, tope: Long, avance: (Double, Int) -> Unit): JSONObject {
+    fun ffmpeg(id: String, pasadas: JSONArray, nombre: String, tope: Long, desde: Double, dura: Double, avance: (Double, Int) -> Unit): JSONObject {
         val entrada = copiar(id)
         val clave = UUID.randomUUID().toString()
         val salida = File(temporal, clave + "." + nombre.substringAfterLast('.'))
@@ -174,7 +174,7 @@ class Motor(private val ctx: Context) {
                 val pasada = if (pasadas.length() > 1) listOf("-pass", "${i + 1}", "-passlogfile", File(temporal, clave).path) else emptyList()
                 val destino = if (i < pasadas.length() - 1) listOf("-f", "null", "-") else listOf(salida.path)
                 val dicho = ArrayDeque<String>()
-                val codigo = correr(listOf("-i", entrada.path) + (0 until args.length()).map { args.getString(it) } + pasada +
+                val codigo = correr((if (dura > 0) listOf("-ss", "$desde", "-t", "$dura") else emptyList()) + listOf("-i", entrada.path) + (0 until args.length()).map { args.getString(it) } + pasada +
                     listOf("-progress", "pipe:1", "-nostats") + destino) { l ->
                     if (l.startsWith("out_time_us=")) l.substring(12).toLongOrNull()?.let { avance(it / 1e6, i) }
                     dicho.addLast(l)

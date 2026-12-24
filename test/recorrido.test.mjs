@@ -1,7 +1,7 @@
 // Abre la app de verdad y convierte cada muestra a todo lo que ofrece. Las muestras y las comprobaciones salen de programas ajenos.
 // PARTE=1/3 reparte el trabajo · SIN_OFICINA=1 prueba como si no hubiera LibreOffice
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,8 +49,9 @@ async function soltar(...nombres) {
   await p.setInputFiles('#archivos', nombres.map(n => join(M, n)));
   await p.waitForSelector('.ficha form .lleno, #aviso:not([hidden])', { timeout: 5000 });
 }
-async function convertir(nombres, a, calidad = 'media', mb = '') {
+async function convertir(nombres, a, calidad = 'media', mb = '', desde = '', hasta = '') {
   await soltar(...nombres);
+  if (desde || hasta) await p.evaluate(([d, h]) => { const [x, y] = document.querySelectorAll('.tiempos input'); x.value = d; y.value = h; y.dispatchEvent(new Event('input')); }, [desde, hasta]);
   await pulsar(`.ficha input[name=a][value="${a}"]`);
   await pulsar(`.ficha input[name=calidad][value=${calidad}]`);
   if (mb) await p.locator('.ficha input[name=tope]').evaluate((e, x) => { e.value = x; }, mb);
@@ -63,12 +64,12 @@ async function convertir(nombres, a, calidad = 'media', mb = '') {
 const nuevos = previos => readdirSync(salida, { recursive: true }).filter(x => !previos.has(x) && statSync(join(salida, x)).isFile()).map(x => join(salida, x));
 
 const malos = /^(roto|vacio|secreto|mudo|mentira|cmyk|portada)/;
-const muestras = readdirSync(M).filter(n => new RegExp(process.env.SOLO ?? '').test(n) && !malos.test(n) && statSync(join(M, n)).isFile());
+const muestras = readdirSync(M).filter(n => new RegExp(process.env.SOLO ?? '').test(n) && !malos.test(n) && n !== 'clip-movil.mp4' && statSync(join(M, n)).isFile());
 for (const n of muestras.filter((_, i) => i % partes === parte - 1)) {
   test(n, async t => {
     await soltar(n);
     if (!await p.locator('.ficha').count()) { t.diagnostic(await p.innerText('#aviso')); assert.ok(process.env.SIN_OFICINA, 'no ofrece nada'); return; }
-    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.filter(i => !/ligero/.test(i.nextSibling.textContent)).map(i => i.value));
+    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.filter(i => !/ligero|recortado/.test(i.nextSibling.textContent)).map(i => i.value));
     await pulsar('.ficha .quitar');
     for (const a of formatos) await t.test('→ ' + a, async () => {
       const previos = new Set(readdirSync(salida, { recursive: true }));
@@ -89,8 +90,10 @@ if (parte === 2) {
     assert.ok(b <= max, `ocupa ${b}`);
     COMPRUEBA[a](f[0]); ademas(f[0], b / max);
   });
+  // velocidad variable, como graban los móviles
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(M, 'clip.mp4'), '-vf', "select='gt(mod(n,3),0)',setpts=PTS+0.004*random(2)/TB", '-fps_mode', 'vfr', '-c:v', 'libx264', '-c:a', 'copy', join(M, 'clip-movil.mp4')]);
   const llena = (f, k) => assert.ok(k > .6, `solo aprovecha el ${Math.round(k * 100)} %`);
-  for (const a of ['mp4', 'mov', 'mkv', 'webm']) cabe('clip.mp4', a, '0,05', llena);
+  for (const a of ['mp4', 'mov', 'mkv', 'webm']) { cabe('clip.mp4', a, '0,05', llena); cabe('clip-movil.mp4', a, '0,05'); }
   cabe('clip.mp4', 'avi', '0,1', llena);
   for (const a of ['mp3', 'm4a', 'opus', 'ogg']) cabe('son.wav', a, '0,03', a === 'mp3' || a === 'm4a' ? llena : undefined);
   cabe('son.mp3', 'mp3', '0,01'); cabe('clip.mp4', 'gif', '0,1');
@@ -98,6 +101,49 @@ if (parte === 2) {
   cabe('foto.jpg', 'jpg', '0,003'); cabe('anim.gif', 'webp', '0,01');
   test('un vídeo que no cabe lo explica', async () => assert.match(await convertir(['clip.mp4'], 'mp4', 'tope', '0,01'), /^Dura demasiado para 0,01 MB\. Prueba con 0,0\d+ MB o más/));
   test('si ya pesa menos no lo toca', async () => { await soltar('foto.jpg'); await pulsar('.ficha input[name=a][value=jpg]'); await pulsar('.ficha .lleno'); assert.match(await p.innerText('#aviso'), /Ya pesa menos de 1 MB/); });
+}
+if (parte === 3) {
+  const dura = f => parseFloat(sh('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f));
+  const corta = (n, a, q, [desde, hasta], espera, ademas = () => {}, mb = '') => test(`${n} → ${a} de ${desde || 0} a ${hasta || 'fin'} (${q})`, async () => {
+    const x = new Set(readdirSync(salida, { recursive: true }));
+    assert.match(await convertir([n], a, q, mb, desde, hasta), /^Guardado/);
+    const f = nuevos(x);
+    assert.equal(f.length, 1);
+    assert.ok(Math.abs(dura(f[0]) - espera) < .12, `dura ${dura(f[0])}, no ${espera}`);
+    ademas(f[0]);
+  });
+  // el primer fotograma es el que se pidió, no el fotograma clave de antes
+  const empieza = s => f => {
+    const psnr = t => parseFloat(/average:([\d.]+|inf)/.exec(spawnSync('ffmpeg', ['-i', f, '-ss', String(t), '-i', join(M, 'clip.mp4'), '-frames:v', '1', '-lavfi', '[0:v]setpts=0[a];[1:v]setpts=0[b];[a][b]psnr', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)[1].replace('inf', '99'));
+    assert.ok(psnr(s) > psnr(s - .2) + 3 && psnr(s) > psnr(s + .2) + 3, `empieza en otro sitio: ${psnr(s - .2)} ${psnr(s)} ${psnr(s + .2)}`);
+  };
+  corta('clip.mp4', 'mp4', 'alta', ['0:00,6', '0:01,6'], 1, empieza(.6));
+  corta('clip.mp4', 'mkv', 'alta', ['0,6', '1.6'], 1, empieza(.6)); corta('clip.mp4', 'mov', 'media', ['1', ''], 1); corta('clip.mp4', 'webm', 'media', ['', '0:01'], 1);
+  corta('clip.mp4', 'gif', 'media', ['0,5', '1,5'], 1); corta('clip.mp4', 'mp3', 'alta', ['0,5', '1,5'], 1); corta('clip.mp4', 'm4a', 'alta', ['0,5', '1,5'], 1);
+  corta('clip.mp4', 'mp4', 'tope', ['0,5', '1,5'], 1, f => assert.ok(statSync(f).size <= 30000 && statSync(f).size > 15000, String(statSync(f).size)), '0,03');
+  corta('son.wav', 'wav', 'alta', ['0,5', '1,25'], .75); corta('son.mp3', 'mp3', 'alta', ['0,5', '1,5'], 1); corta('son.wav', 'flac', 'alta', ['0,5', '9:00'], 1.5); corta('son.wav', 'opus', 'media', ['0,5', '1,5'], 1);
+  test('recortes imposibles', async () => {
+    const probar = async (d, h) => { await soltar('clip.mp4'); await p.evaluate(([d, h]) => { const [x, y] = document.querySelectorAll('.tiempos input'); x.value = d; y.value = h; y.dispatchEvent(new Event('input')); }, [d, h]); await pulsar('.ficha .lleno'); return p.innerText('#aviso'); };
+    assert.match(await probar('1:2:x', ''), /No entiendo ese tiempo/);
+    assert.match(await probar('5', '3'), /tiene que ir después/);
+    assert.match(await convertir(['clip.mp4'], 'mp3', 'alta', '', '1:00'), /Solo dura 0:02/);
+    await soltar('son.wav'); await pulsar('.ficha input[name=a][value=wav]'); await pulsar('.ficha .lleno');
+    assert.match(await p.innerText('#aviso'), /Abre «Recortar»/);
+  });
+  test('el reproductor deja elegir el trozo', async () => {
+    for (const [n, q] of [['clip.mp4', 'video'], ['son.mp3', 'audio']]) {
+      await soltar(n);
+      await pulsar('.recortar summary');
+      await p.waitForSelector(`.recortar ${q}:not([hidden])`, { timeout: 10000 });
+      const ir = t => p.locator(`.recortar ${q}`).evaluate((m, t) => new Promise(r => { m.onseeked = () => r(); m.currentTime = t; }), t);
+      await ir(1.2); await p.click('text=Hasta aquí'); await ir(.4); await p.click('text=Desde aquí');
+      assert.equal(await p.innerText('.recortar summary'), 'Recortar: de 0:00,4 a 0:01,2');
+      if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, `recortar-${q}.png`), fullPage: true });
+      await p.click(q === 'video' ? 'text=Ver el trozo' : 'text=Oír el trozo');
+      await p.waitForFunction(q => { const m = document.querySelector('.recortar ' + q); return m.paused && m.currentTime >= 1.2; }, q, { timeout: 8000 });
+      await p.click('text=Entero'); assert.equal(await p.innerText('.recortar summary'), 'Recortar');
+    }
+  });
 }
 if (parte === 1) {
   const falla = (n, a, que) => test(`${n} → ${a}: lo explica`, async () => { const previos = new Set(readdirSync(salida, { recursive: true })); assert.match(await convertir([n], a), que); assert.deepEqual(nuevos(previos), []); });

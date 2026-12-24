@@ -1,9 +1,10 @@
 import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo más nuevo de JavaScript
 import lista from './novedades.json';
-import { admitidos, conCalidad, extension, EXTENSIONES, familia, MISMO, NOMBRES, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
+import { admitidos, conCalidad, extension, EXTENSIONES, familia, MISMO, NOMBRES, recortable, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
 import { convertir, juntar } from './motores';
 import { GRAFICAS, SALE } from './motores/grafica';
 import { pararObrero, type Trabajo as Encargo } from './motores/comun';
+import { Recortar, type Corte } from './recortar';
 import { puente, type Avance, type Entrada, type Nueva, type Salida } from './puente';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,7 +27,7 @@ function avisar(...textos: string[]) {
 type Novedades = { n: number; pc?: string[]; movil?: string[] }[];
 const NOVEDADES: Novedades = lista;
 interface Suelto { ent: Entrada; de: string }
-const tandas = new Map<Familia, { sueltos: Suelto[]; e: HTMLElement }>();
+const tandas = new Map<Familia, { sueltos: Suelto[]; e: HTMLElement; recorte?: Recortar | null }>();
 const VISIBLES = ['png', 'jpg', 'webp', 'avif', 'gif', 'bmp', 'svg', 'ico'];
 const MIME: Record<string, string> = { jpg: 'image/jpeg', svg: 'image/svg+xml', ico: 'image/x-icon' };
 
@@ -71,11 +72,14 @@ function grupo(titulo: string, opciones: HTMLElement[]) {
 
 function pintarFicha(f: Familia) {
   const { sueltos, e } = tandas.get(f)!, exts = sueltos.map(s => s.de), grupos = salidasComunes(exts, oficina), form = crear('form');
+  const recorte = recortable(f) && sueltos.length === 1 ? new Recortar(sueltos[0].ent, f === 'video', boton, () => cambia()) : null;
+  tandas.get(f)!.recorte?.soltar();
+  tandas.get(f)!.recorte = recorte;
   const nombre = sueltos.length === 1 ? sueltos[0].ent.nombre : `${sueltos.length} ${NOMBRES[f][1]}`;
   const anterior = new FormData(e.querySelector('form') ?? undefined);
   const primero = (g => g.includes(anterior.get('a') as string) ? anterior.get('a') as string : g[0])(grupos.flatMap(g => g.formatos));
   form.append(crear('h2', '', nombre), crear('p', 'datos', [...new Set(exts)].map(x => (sueltos.length > 1 ? exts.filter(y => y === x).length + ' ' : '') + x.toUpperCase()).join(', ') + ' / ' + peso(sueltos.reduce((t, s) => t + s.ent.bytes, 0))));
-  for (const g of grupos) form.append(grupo(g.titulo, g.formatos.map(x => opcion('a', x, x.toUpperCase() + (g.titulo === MISMO ? ' más ligero' : ''), x === primero))));
+  for (const g of grupos) form.append(grupo(g.titulo, g.formatos.map(x => opcion('a', x, x.toUpperCase() + (g.titulo !== MISMO ? '' : !recorte ? ' más ligero' : conCalidad(x, f) ? ' más ligero o recortado' : ' recortado'), x === primero))));
   const calidad = grupo('Calidad', [['alta', 'Alta'], ['media', 'Media'], ['ligera', 'Que pese poco'], ['tope', 'Tamaño máximo']].map(([v, t]) => opcion('calidad', v, t, v === (anterior.get('calidad') ?? 'alta'))));
   const PESOS = f === 'imagen' ? ['0,5', '1', '2', '5'] : f === 'audio' ? ['5', '10', '25'] : ['10', '25', '50', '100'];
   const mb = crear('input'), campo = crear('label', 'mb'), tope = grupo('Que no pase de', [campo, ...PESOS.map(x => boton(x + ' MB', () => { mb.value = x; }))]);
@@ -91,32 +95,40 @@ function pintarFicha(f: Familia) {
   conGrafica.onchange = () => { localStorage.grafica = conGrafica.checked ? 'si' : 'no'; };
   rapida.append(conGrafica, crear('span'));
   const dale = crear('button', 'lleno');
+  /** Con el mismo formato solo hay algo que hacer si se recorta o se pone un tope */
+  const elegido = () => {
+    const d = new FormData(form), a = String(d.get('a')), mismo = exts.every(x => x === a), corte = recorte?.corte ?? null;
+    return { d, a, mismo, corte, limitar: conCalidad(a, f) && ((mismo && !corte) || d.get('calidad') === 'tope') };
+  };
   const cambia = () => {
-    const d = new FormData(form), a = String(d.get('a')), mismo = exts.every(x => x === a), limitar = mismo || (conCalidad(a, f) && d.get('calidad') === 'tope');
-    const quedan = limitar ? sueltos.length : sueltos.filter(s => s.de !== a).length;
-    calidad.hidden = mismo || !conCalidad(a, f);
+    const { a, mismo, corte, limitar } = elegido();
+    recorte?.titulo();
+    const quedan = limitar || corte ? sueltos.length : sueltos.filter(s => s.de !== a).length;
+    calidad.hidden = (mismo && !corte) || !conCalidad(a, f);
     tope.hidden = tope.disabled = !limitar;
     uno.hidden = !(a === 'pdf' && f === 'imagen' && sueltos.length > 1);
     rapida.hidden = !(grafica && f === 'video' && SALE.includes(a));
     if (grafica) rapida.lastElementChild!.textContent = `Usar la gráfica ${GRAFICAS[grafica].marca}: más rápido, algo menos de detalle`;
-    dale.textContent = mismo ? `Aligerar ${quedan > 1 ? quedan + ' ' : ''}${a.toUpperCase()} →` : `Convertir ${quedan > 1 && uno.hidden ? quedan + ' ' : ''}a ${a.toUpperCase()} →`;
+    dale.textContent = mismo ? `${corte || !limitar ? 'Recortar' : 'Aligerar'} ${quedan > 1 ? quedan + ' ' : ''}${a.toUpperCase()} →` : `Convertir ${quedan > 1 && uno.hidden ? quedan + ' ' : ''}a ${a.toUpperCase()} →`;
   };
-  form.append(calidad, tope, uno, rapida, dale);
+  form.append(...(recorte ? [recorte.e] : []), calidad, tope, uno, rapida, dale);
   form.onchange = cambia;
   form.onsubmit = ev => {
     ev.preventDefault();
-    const d = new FormData(form), a = String(d.get('a')), q = d.get('calidad') === 'tope' ? 'alta' : String(d.get('calidad')) as Calidad;
+    const { d, a, mismo, corte, limitar } = elegido(), q = d.get('calidad') === 'tope' ? 'alta' : String(d.get('calidad')) as Calidad;
     const max = Math.floor(parseFloat(String(d.get('tope') ?? 0).replace(',', '.')) * 1e6);
+    if (typeof corte === 'string') return avisar(corte);
+    if (mismo && !corte && !limitar) return avisar('Abre «Recortar» y pon desde dónde o hasta dónde');
     if (!tope.hidden && max < 1000) return avisar('Eso es demasiado poco: pon al menos 0,001 MB');
-    const van = sueltos.filter(s => s.de !== a || (max && s.ent.bytes > max));
+    const van = sueltos.filter(s => s.de !== a || corte || (max && s.ent.bytes > max));
     quitar();
     const ya = sueltos.length - van.length;
     avisar(...(ya ? [max ? `${ya > 1 ? `${ya} ya pesan` : sueltos.length > 1 ? 'Uno ya pesa' : 'Ya pesa'} menos de ${String(d.get('tope')).trim()} MB, así que no hace falta tocar nada`
       : `${ya} ya ${ya > 1 ? 'eran' : 'era'} ${a.toUpperCase()}, así que no hace falta tocar nada`] : []));
-    if (!uno.hidden && d.get('juntar')) encolar(van, a, q, 0, '', true); else for (const s of van) encolar([s], a, q, max, !rapida.hidden && conGrafica.checked ? grafica : '', false);
+    if (!uno.hidden && d.get('juntar')) encolar(van, a, q, 0, '', null, true); else for (const s of van) encolar([s], a, q, max, !rapida.hidden && conGrafica.checked ? grafica : '', corte, false);
     $('trabajos').lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
-  const quitar = () => { e.remove(); tandas.delete(f); };
+  const quitar = () => { recorte?.soltar(); e.remove(); tandas.delete(f); };
   const fuera = boton('Quitar', quitar);
   fuera.classList.add('quitar');
   const trama = crear('div', 'trama'), img = crear('img');
@@ -132,15 +144,15 @@ function pintarFicha(f: Familia) {
 
 // ---- cola: de una en una, que cada conversión ya usa todo el aparato ----
 type Estado = 'cola' | 'marcha' | 'listo' | 'error' | 'cancelado';
-interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; tope: number; grafica: string; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
+interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; tope: number; grafica: string; corte: Corte | null; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
 const cola: Trabajo[] = [];
 let enMarcha: Trabajo | null = null;
 
-function encolar(sueltos: Suelto[], a: string, calidad: Calidad, tope: number, grafica: string, juntas: boolean) {
+function encolar(sueltos: Suelto[], a: string, calidad: Calidad, tope: number, grafica: string, corte: Corte | null, juntas: boolean) {
   const e = crear('article', 'casilla');
   e.innerHTML = `<div class="trama" hidden><img alt=""></div><h3><span class="banda"></span></h3><p class="pct" hidden></p>
     <p class="estado" role="status"><span class="banda"></span></p><div class="grupo"></div><i class="linea" style="width:0"></i>`;
-  const t: Trabajo = { sueltos, a, calidad, tope, grafica, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
+  const t: Trabajo = { sueltos, a, calidad, tope, grafica, corte, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
   e.querySelector('h3 span')!.textContent = juntas ? `${sueltos.length} imágenes en un PDF` : sueltos[0].ent.nombre;
   $('trabajos').append(e);
   cola.push(t);
@@ -156,7 +168,7 @@ async function seguir() {
   t.pct = null;
   pintar(t);
   try {
-    const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, tope: t.tope, grafica: t.grafica, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
+    const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, tope: t.tope, grafica: t.grafica, corte: t.corte, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
     const r = t.juntas ? await juntar(ts, sinExtension(ts[0].ent.nombre)) : await convertir(ts[0]);
     if (enMarcha !== t) return;   // cancelado mientras tanto
     t.salidas = r;

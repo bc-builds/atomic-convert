@@ -112,7 +112,7 @@ class MainActivity : Activity() {
             if (r.url.scheme != "https" || r.url.host != ORIGEN.substringAfter("//")) return nada
             val ruta = r.url.path.orEmpty()
             return try {
-                if (ruta.startsWith("/entrada/")) return WebResourceResponse("application/octet-stream", null, motor.abrir(ruta.substringAfterLast('/')))
+                if (ruta.startsWith("/entrada/")) return entrada(ruta.substringAfterLast('/'), r.requestHeaders.entries.firstOrNull { it.key.equals("range", true) }?.value)
                 val archivo = if (ruta == "/") "index.html" else ruta.removePrefix("/")
                 val tipo = when (archivo.substringAfterLast('.')) {
                     "html" -> "text/html"
@@ -125,6 +125,22 @@ class MainActivity : Activity() {
                 }
                 WebResourceResponse(tipo, if (tipo.startsWith("text")) "utf-8" else null, assets.open(archivo))
             } catch (e: IOException) { nada } catch (e: Aviso) { nada } catch (e: SecurityException) { nada }
+        }
+
+        /** Entero, o desde donde pida el reproductor de «Recortar» al moverte por él. */
+        private fun entrada(id: String, rango: String?): WebResourceResponse {
+            val total = motor.archivo(id).bytes
+            val desde = rango?.let { Regex("bytes=(\\d+)-").find(it)?.groupValues?.get(1)?.toLong() }?.takeIf { it < total }
+            val s = motor.abrir(id)
+            if (desde == null) return WebResourceResponse("application/octet-stream", null, s)
+            var quedan: Long = desde
+            while (quedan > 0) {
+                val n = s.skip(quedan)
+                if (n <= 0) break
+                quedan -= n
+            }
+            return WebResourceResponse("application/octet-stream", null, 206, "Partial Content",
+                mapOf("Accept-Ranges" to "bytes", "Content-Range" to "bytes $desde-${total - 1}/$total", "Content-Length" to "${total - desde}"), s)
         }
 
         /** Un archivo enorme puede agotar la memoria de la página: se vuelve a abrir en vez de cerrarse la app. */
@@ -170,7 +186,7 @@ class MainActivity : Activity() {
                     "crear" -> motor.crear()
                     "publicar" -> motor.publicar(d.getString("salida"), d.getString("subcarpeta"), d.getString("nombre"))
                     "mirar" -> motor.mirar(d.getString("id"))
-                    "ffmpeg" -> motor.ffmpeg(d.getString("id"), d.getJSONArray("pasadas"), d.getString("nombre"), d.getLong("tope")) { s, i -> aLaInterfaz("avance($n, $s, $i)") }
+                    "ffmpeg" -> motor.ffmpeg(d.getString("id"), d.getJSONArray("pasadas"), d.getString("nombre"), d.getLong("tope"), d.getDouble("desde"), d.getDouble("dura")) { s, i -> aLaInterfaz("avance($n, $s, $i)") }
                     "abrir" -> { ver(d.getString("id")); null }
                     "ensenar" -> { carpeta(); null }
                     else -> throw Aviso("No permitido")

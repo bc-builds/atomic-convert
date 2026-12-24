@@ -1,9 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, open, readdir, readFile, rename, copyFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { conCalidad, conCaudal, GRAFICAS } from '../ui/motores/grafica';
 import { buscar, instalar, instalarAlCerrar, novedad, vigilar, yaUsada } from './actualizar';
@@ -14,7 +15,7 @@ let ventana: BrowserWindow | null = null;
 let proceso: ChildProcess | null = null;
 const cancelados = new WeakSet<ChildProcess>();
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 app.commandLine.appendSwitch('disable-component-update');   // Chromium no baja nada por su cuenta
 app.setAppUserModelId('app.atomicconvert');
 if (process.env.ATOMIC_CONVERT_DATOS) app.setPath('userData', process.env.ATOMIC_CONVERT_DATOS);
@@ -119,13 +120,13 @@ const acciones: Record<string, (...d: any[]) => unknown> = {
     return apuntar(r);
   },
   async mirar(id: string) { return (await correr(ffmpeg(), ['-hide_banner', '-i', ruta(id)])).dicho; },
-  async ffmpeg(id: string, pasadas: string[][], nombre: string, tope: number, n: number) {
+  async ffmpeg(id: string, pasadas: string[][], nombre: string, tope: number, corte: { desde: number; dura: number } | null, n: number) {
     await mkdir(temporal(), { recursive: true });
     const clave = randomUUID(), medio = join(temporal(), clave + extname(nombre));   // a medias nunca aparece en la carpeta
     try {
       for (const [i, args] of pasadas.entries()) {
         const pasada = pasadas.length > 1 ? ['-pass', String(i + 1), '-passlogfile', join(temporal(), clave)] : [];
-        const { codigo, dicho } = await correr(ffmpeg(), ['-hide_banner', '-nostdin', '-y', '-i', ruta(id), ...args, ...pasada, '-progress', 'pipe:1', '-nostats',
+        const { codigo, dicho } = await correr(ffmpeg(), ['-hide_banner', '-nostdin', '-y', ...(corte ? ['-ss', String(corte.desde), '-t', String(corte.dura)] : []), '-i', ruta(id), ...args, ...pasada, '-progress', 'pipe:1', '-nostats',
           ...(i < pasadas.length - 1 ? ['-f', 'null', '-'] : [medio])], s => {
           const t = /out_time_us=(\d+)/.exec(s);
           if (t) ventana?.webContents.send('avance', n, Number(t[1]) / 1e6, i);
@@ -184,9 +185,20 @@ ipcMain.handle('pedir', async (ev, que: string, ...datos: unknown[]) => {
   }
 });
 
+/** Un archivo de los que se han soltado, a trozos, para el reproductor de «Recortar» */
+async function servir(pet: Request): Promise<Response> {
+  const r = rutas.get(new URL(pet.url).pathname.slice(9)), bytes = r ? (await stat(r).catch(() => null))?.size : 0;
+  if (!r || !bytes) return new Response(null, { status: 404 });
+  const m = /^bytes=(\d+)-(\d*)$/.exec(pet.headers.get('range') ?? ''), start = m ? +m[1] : 0, end = Math.min(m?.[2] ? +m[2] : bytes, bytes - 1);
+  if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${bytes}` } });
+  return new Response(Readable.toWeb(createReadStream(r, { start, end })) as unknown as ReadableStream, { status: m ? 206 : 200, headers: { 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1),
+    'Content-Type': 'application/octet-stream', ...(m ? { 'Content-Range': `bytes ${start}-${end}/${bytes}` } : {}) } });
+}
+
 app.whenReady().then(() => {
   mkdirSync(temporal(), { recursive: true });
   protocol.handle('app', pet => {
+    if (new URL(pet.url).pathname.startsWith('/entrada/')) return servir(pet);
     const f = join(UI, decodeURIComponent(new URL(pet.url).pathname));
     return f.startsWith(UI + sep) && existsSync(f) ? net.fetch(pathToFileURL(f).href) : new Response(null, { status: 404 });
   });

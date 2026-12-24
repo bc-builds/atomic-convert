@@ -49,20 +49,23 @@ for (const [n, tipo, ...aes] of muestras) for (const a of aes) {
   console.log(`${n} → ${a}: ${estado}`);
   assert.match(estado, /^Guardado/);
 }
-// que no pase de 0,05 MB (dos pasadas de ffmpeg)
+// recortar: el reproductor va por trozos, y luego de 0,5 a 1,5 s sin pasar de 0,03 MB (dos pasadas de ffmpeg)
 compartir('clip.mp4', 'video/mp4');
 await p.waitForSelector('.ficha .lleno', { timeout: 30000 });
-await p.evaluate(() => { const i = document.querySelector('.ficha input[value=mp4]'); i.click(); i.form.tope.value = '0,05'; i.form.querySelector('.lleno').click(); });
+await p.evaluate(() => document.querySelector('.recortar summary').click());
+await p.waitForSelector('.recortar video:not([hidden])', { timeout: 30000 });
+console.log('Reproductor en', await p.evaluate(() => new Promise(r => { const v = document.querySelector('.recortar video'); v.onseeked = () => r(v.currentTime); v.currentTime = 1.2; })));
+await p.evaluate(() => { const i = document.querySelector('.ficha input[value=mp4]'); i.click(); i.form.tope.value = '0,03'; const [d, h] = document.querySelectorAll('.tiempos input'); d.value = '0,5'; h.value = '1,5'; h.dispatchEvent(new Event('input')); i.form.querySelector('input[value=tope]').click(); i.form.querySelector('.lleno').click(); });
 await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 120000 });
 adb('pull', '/sdcard/Download/Atomic Convert', M);
 const D = join(M, 'Atomic Convert');
 console.log(sh('ls', '-la', D), 'WebView', await p.evaluate(() => navigator.userAgent.match(/Chrome\/\d+/)[0]));
 const chico = statSync(join(D, 'clip.mp4')).size;
-console.log('clip.mp4 en 0,05 MB:', chico);
-assert.ok(chico > 25000 && chico <= 50000);
+console.log('clip.mp4 recortado en 0,03 MB:', chico);
+assert.ok(chico > 15000 && chico <= 30000);
 for (const a of ['mp3', 'webm', 'mkv', 'mp4']) {
   const d = parseFloat(sh('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', join(D, 'clip.' + a)));
-  assert.ok(d > 1.8 && d < 2.4, `${a} dura ${d}`);
+  assert.ok(a === 'mp4' ? d > .9 && d < 1.15 : d > 1.8 && d < 2.4, `${a} dura ${d}`);
 }
 assert.match(sh('pdftotext', join(D, 'nota.pdf'), '-'), /Otoño en Núñez/);
 assert.match(readFileSync(join(D, 'nota.txt'), 'utf8'), /Otoño en Núñez/);
