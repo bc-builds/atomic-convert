@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { build } from 'esbuild';
 import { _electron } from 'playwright-core';
 
 const M = mkdtempSync(join(tmpdir(), 'ñu muestras ')), salida = mkdtempSync(join(tmpdir(), 'salida ')), datos = mkdtempSync(join(tmpdir(), 'datos '));
@@ -15,9 +16,23 @@ writeFileSync(join(M, 'nota.md'), '# Otoño\n\nHola **Núñez**\n\n- uno\n- dos\
 writeFileSync(join(M, 'raro.xyz'), 'x');
 writeFileSync(join(M, 'tabla.csv'), 'Código;Nombre\n00123;Peña\n');
 
+// las opciones de cada gráfica existen en este ffmpeg: aquí no se pueden usar, pero sí comprobar
+const g = await build({ entryPoints: [join(import.meta.dirname, '../ui/motores/grafica.ts')], bundle: true, format: 'esm', write: false });
+const { GRAFICAS } = await import('data:text/javascript;base64,' + Buffer.from(g.outputFiles[0].contents).toString('base64'));
+if (process.platform === 'win32') for (const [codec, { calidad, caudal }] of Object.entries(GRAFICAS)) {
+  const ayuda = execFileSync(ff, ['-hide_banner', '-h', 'encoder=' + codec], { encoding: 'utf8' });
+  for (const [k, v] of [...calidad, caudal].flatMap(l => l.flatMap((x, i) => i % 2 ? [] : [[x, l[i + 1]]]))) if (!['-b:v', '-global_quality'].includes(k)) {
+    const desde = ayuda.search(new RegExp(`^  ${k} `, 'm')), trozo = ayuda.slice(desde).split(/\n  -/)[0];
+    assert.ok(desde >= 0, `${codec} no tiene ${k}`);
+    if (isNaN(v)) assert.match(trozo, new RegExp(`^     ${v} `, 'm'), `${codec} ${k} ${v}`);
+  }
+  console.log(codec, 'entiende las opciones');
+}
+
 const app = await _electron.launch({ executablePath: process.env.APP, args: process.env.ARGUMENTOS?.split(' ') ?? [], env: { ...process.env, ATOMIC_CONVERT_CARPETA: salida, ATOMIC_CONVERT_DATOS: datos } });
 try {
   const p = await app.firstWindow();
+  console.log('Gráfica:', await p.evaluate(() => window.ordenador.grafica()) || 'ninguna');
   p.on('console', m => { if (m.type() === 'error') console.log('consola:', m.text().slice(0, 300)); });
   await p.waitForSelector('#carpeta:not([hidden])');
   assert.equal(await p.title(), 'Atomic Convert');
@@ -61,7 +76,7 @@ try {
 writeFileSync(join(datos, 'actualizar.log'), '');
 
 // y con la app cerrada
-const otra = await _electron.launch({ executablePath: process.env.APP, args: [...process.env.ARGUMENTOS?.split(' ') ?? [], join(M, 'clip año.mp4')], env: { ...process.env, ATOMIC_CONVERT_DATOS: datos } });
+const otra = await _electron.launch({ executablePath: process.env.APP, args: [...process.env.ARGUMENTOS?.split(' ') ?? [], join(M, 'clip año.mp4')], env: { ...process.env, ATOMIC_CONVERT_CARPETA: salida, ATOMIC_CONVERT_DATOS: datos, ATOMIC_CONVERT_GRAFICA: 'h264_nvenc' } });
 try {
   const p = await otra.firstWindow();
   await p.locator('.ficha h2', { hasText: 'clip año.mp4' }).waitFor({ timeout: 30000 });
@@ -69,6 +84,20 @@ try {
   const pc = JSON.parse(readFileSync(join(import.meta.dirname, '../ui/novedades.json'), 'utf8')).slice(0, 3).flatMap(x => x.pc ?? []);
   assert.deepEqual(await p.locator('#nuevo li').allTextContents(), pc);
   if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'pc-novedades.png') });
+  // la gráfica que no hay: tiene que acabarlo el procesador, también con tamaño máximo
+  for (const [a, q] of [['mkv', 'media'], ['mp4', 'tope']]) {
+    if (a === 'mp4') await p.setInputFiles('#archivos', join(M, 'clip año.mp4'));
+    await p.waitForSelector('.ficha input[value=mp4]', { state: 'attached' });
+    await p.evaluate(([a, q]) => { const f = document.querySelector('.ficha form'); f.querySelector(`input[value=${a}]`).click(); f.querySelector(`input[value=${q}]`).click(); f.tope.value = '0,05'; if (!f.grafica.checked) f.grafica.click(); }, [a, q]);
+    assert.match(await p.locator('.rapida').innerText(), /NVIDIA/);
+    if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'pc-grafica.png'), fullPage: true });
+    await p.locator('.ficha .lleno').evaluate(b => b.click());
+    const c = p.locator('.casilla').last();
+    await c.getByText('Quitar', { exact: true }).waitFor({ timeout: 90000 });
+    const estado = (await c.locator('.estado').textContent()).trim();
+    console.log(`Sin gráfica, a ${a}: ${estado}`);
+    assert.match(estado, /^Guardado.*con el procesador: la gráfica no ha podido$/);
+  }
   await p.click('#nuevo button');
   await p.reload();
   await p.waitForSelector('#carpeta:not([hidden])');

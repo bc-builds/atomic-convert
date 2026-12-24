@@ -1,5 +1,11 @@
 [
   {
+    "n": 3,
+    "pc": [
+      "Vídeos más rápidos: si tu tarjeta gráfica sirve (NVIDIA, Intel o AMD), sale una casilla para usarla en MP4, MKV y MOV."
+    ]
+  },
+  {
     "n": 2,
     "pc": [
       "Arreglado: cerrar la app con una conversión a medias podía dejarla colgada.",

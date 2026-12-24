@@ -2,8 +2,8 @@ import type { Calidad } from '../formatos';
 import type { Encargo } from '../obrero';
 import type { Entrada } from '../puente';
 
-/** Un archivo por convertir. `de` es la extensión real, ya con alias resueltos; `tope`, los bytes de los que no puede pasar (0: da igual) */
-export interface Trabajo { ent: Entrada; de: string; a: string; calidad: Calidad; tope: number; oficina: boolean; avance: (pct: number | null) => void }
+/** Un archivo por convertir. `de` es la extensión real, ya con alias resueltos; `tope`, los bytes de los que no puede pasar (0: da igual); `grafica`, el códec de GRAFICAS o nada */
+export interface Trabajo { ent: Entrada; de: string; a: string; calidad: Calidad; tope: number; oficina: boolean; grafica: string; avance: (pct: number | null) => void }
 export type Hecho = { nombre: string; datos: Uint8Array };
 
 // Cada hilo arranca de un blob: así funciona igual con el esquema de Electron y dentro del WebView de Android

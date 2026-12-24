@@ -2,11 +2,12 @@ import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo 
 import lista from './novedades.json';
 import { admitidos, conCalidad, extension, EXTENSIONES, familia, MISMO, NOMBRES, salidas, salidasComunes, sinExtension, SOLO_OFICINA, type Calidad, type Familia } from './formatos';
 import { convertir, juntar } from './motores';
+import { GRAFICAS, SALE } from './motores/grafica';
 import { pararObrero, type Trabajo as Encargo } from './motores/comun';
 import { puente, type Avance, type Entrada, type Nueva, type Salida } from './puente';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-let oficina = false;
+let oficina = false, grafica = '';
 
 const peso = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
 function crear<K extends keyof HTMLElementTagNameMap>(que: K, clase = '', texto = ''): HTMLElementTagNameMap[K] {
@@ -84,6 +85,11 @@ function pintarFicha(f: Familia) {
   Object.assign(marca, { type: 'checkbox', name: 'juntar' });
   marca.defaultChecked = true;
   uno.append(marca, crear('span', '', 'Todas en un solo PDF'));
+  const rapida = crear('label', 'marca rapida'), conGrafica = crear('input');
+  Object.assign(conGrafica, { type: 'checkbox', name: 'grafica' });
+  conGrafica.checked = localStorage.grafica === 'si';
+  conGrafica.onchange = () => { localStorage.grafica = conGrafica.checked ? 'si' : 'no'; };
+  rapida.append(conGrafica, crear('span'));
   const dale = crear('button', 'lleno');
   const cambia = () => {
     const d = new FormData(form), a = String(d.get('a')), mismo = exts.every(x => x === a), limitar = mismo || (conCalidad(a, f) && d.get('calidad') === 'tope');
@@ -91,9 +97,11 @@ function pintarFicha(f: Familia) {
     calidad.hidden = mismo || !conCalidad(a, f);
     tope.hidden = tope.disabled = !limitar;
     uno.hidden = !(a === 'pdf' && f === 'imagen' && sueltos.length > 1);
+    rapida.hidden = !(grafica && f === 'video' && SALE.includes(a));
+    if (grafica) rapida.lastElementChild!.textContent = `Usar la gráfica ${GRAFICAS[grafica].marca}: más rápido, algo menos de detalle`;
     dale.textContent = mismo ? `Aligerar ${quedan > 1 ? quedan + ' ' : ''}${a.toUpperCase()} →` : `Convertir ${quedan > 1 && uno.hidden ? quedan + ' ' : ''}a ${a.toUpperCase()} →`;
   };
-  form.append(calidad, tope, uno, dale);
+  form.append(calidad, tope, uno, rapida, dale);
   form.onchange = cambia;
   form.onsubmit = ev => {
     ev.preventDefault();
@@ -105,7 +113,7 @@ function pintarFicha(f: Familia) {
     const ya = sueltos.length - van.length;
     avisar(...(ya ? [max ? `${ya > 1 ? `${ya} ya pesan` : sueltos.length > 1 ? 'Uno ya pesa' : 'Ya pesa'} menos de ${String(d.get('tope')).trim()} MB, así que no hace falta tocar nada`
       : `${ya} ya ${ya > 1 ? 'eran' : 'era'} ${a.toUpperCase()}, así que no hace falta tocar nada`] : []));
-    if (!uno.hidden && d.get('juntar')) encolar(van, a, q, 0, true); else for (const s of van) encolar([s], a, q, max, false);
+    if (!uno.hidden && d.get('juntar')) encolar(van, a, q, 0, '', true); else for (const s of van) encolar([s], a, q, max, !rapida.hidden && conGrafica.checked ? grafica : '', false);
     $('trabajos').lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
   const quitar = () => { e.remove(); tandas.delete(f); };
@@ -124,15 +132,15 @@ function pintarFicha(f: Familia) {
 
 // ---- cola: de una en una, que cada conversión ya usa todo el aparato ----
 type Estado = 'cola' | 'marcha' | 'listo' | 'error' | 'cancelado';
-interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; tope: number; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
+interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; tope: number; grafica: string; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
 const cola: Trabajo[] = [];
 let enMarcha: Trabajo | null = null;
 
-function encolar(sueltos: Suelto[], a: string, calidad: Calidad, tope: number, juntas: boolean) {
+function encolar(sueltos: Suelto[], a: string, calidad: Calidad, tope: number, grafica: string, juntas: boolean) {
   const e = crear('article', 'casilla');
   e.innerHTML = `<div class="trama" hidden><img alt=""></div><h3><span class="banda"></span></h3><p class="pct" hidden></p>
     <p class="estado" role="status"><span class="banda"></span></p><div class="grupo"></div><i class="linea" style="width:0"></i>`;
-  const t: Trabajo = { sueltos, a, calidad, tope, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
+  const t: Trabajo = { sueltos, a, calidad, tope, grafica, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
   e.querySelector('h3 span')!.textContent = juntas ? `${sueltos.length} imágenes en un PDF` : sueltos[0].ent.nombre;
   $('trabajos').append(e);
   cola.push(t);
@@ -148,7 +156,7 @@ async function seguir() {
   t.pct = null;
   pintar(t);
   try {
-    const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, tope: t.tope, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
+    const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, tope: t.tope, grafica: t.grafica, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
     const r = t.juntas ? await juntar(ts, sinExtension(ts[0].ent.nombre)) : await convertir(ts[0]);
     if (enMarcha !== t) return;   // cancelado mientras tanto
     t.salidas = r;
@@ -186,7 +194,7 @@ function pintar(t: Trabajo) {
   const A = t.a.toUpperCase(), antes = t.sueltos.reduce((s, x) => s + x.ent.bytes, 0), ahora = t.salidas.reduce((s, x) => s + x.bytes, 0), dif = Math.round((ahora / antes - 1) * 100);
   const compara = ['imagen', 'video', 'audio'].includes(familia(t.sueltos[0].de)!) && antes && dif ? ` (${dif > 0 ? '+' : '−'}${Math.abs(dif)} %)` : '';
   t.e.querySelector('.estado span')!.textContent = { cola: `En cola / a ${A}`, marcha: `Convirtiendo a ${A}…`, cancelado: 'Cancelado', error: t.error,
-    listo: `Guardado / ${t.salidas.length > 1 ? t.salidas.length + ' ' : ''}${A} / ${peso(ahora)}${compara}` }[t.estado];
+    listo: `Guardado / ${t.salidas.length > 1 ? t.salidas.length + ' ' : ''}${A} / ${peso(ahora)}${compara}${t.salidas[0]?.con ? ` / ${t.salidas[0].con}` : ''}` }[t.estado];
   const g = t.e.querySelector('.grupo')!, quitar = boton('Quitar', () => t.e.remove());
   quitar.title = 'Lo quita de aquí, pero el archivo se queda';
   const fallar = (p: Promise<void>) => p.catch(e => avisar(e.message));
@@ -224,6 +232,7 @@ async function arrancar() {
   $<HTMLInputElement>('archivos').accept = EXTENSIONES.map(x => '.' + x).join();
   const s = await puente.estado();
   oficina = s.oficina;
+  void puente.grafica?.().then(g => { grafica = g; for (const x of document.querySelectorAll('.ficha form')) x.dispatchEvent(new Event('change')); });
   const carpeta = (c: string) => { $('carpeta').firstElementChild!.textContent = `Se guarda en ${c}`; };
   carpeta(s.carpeta);
   $('carpeta').hidden = false;

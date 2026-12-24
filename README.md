@@ -19,6 +19,9 @@ Lo convertido va a `Descargas/Atomic Convert`. Nunca pisa un archivo que ya exis
 **Tamaño máximo:** en imágenes, vídeo y audio puedes pedir que no pase de tantos MB, también sin cambiar de formato («MP4 más ligero»).
 La app reparte la calidad y, si hace falta, encoge la imagen.
 
+**Tarjeta gráfica (ordenador):** si hay una NVIDIA, Intel o AMD que funcione, sale una casilla para hacer con ella los MP4, MKV y MOV. Va más rápido y,
+a igual tamaño, se ve algo peor. Si no puede con un vídeo, se repite con el procesador.
+
 **Clic derecho en Windows:** elige uno o varios archivos en el Explorador y pulsa «Convertir con Atomic Convert». En Windows 11 está en «Mostrar más opciones».
 
 **Con LibreOffice instalado** (solo ordenador) se abren también doc, rtf, ppt, pptx y odp, y los documentos de oficina salen a PDF calcados al original.

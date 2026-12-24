@@ -1,6 +1,7 @@
 // Lo que la interfaz le pide al aparato. En el ordenador responde Electron (src/preload.ts); en Android, Kotlin.
 export interface Entrada { id: string; nombre: string; bytes: number }
-export interface Salida { id: string; nombre: string; bytes: number }
+/** `con`: quién ha hecho el vídeo, si se pidió la gráfica */
+export interface Salida { id: string; nombre: string; bytes: number; con?: string }
 /** `notas` es su novedades.json; `sola`, que se instala al cerrar; `conDatos`, que esta conexión se paga */
 export interface Nueva { version: string; notas?: string; sola?: boolean; lista?: boolean; bytes?: number; conDatos?: boolean }
 export type Avance = (segundos: number, pasada: number) => void;
@@ -30,6 +31,8 @@ export interface Puente {
   registrar?(f: File): Promise<Entrada>;
   pdf?(html: string, apaisado: boolean): Promise<Uint8Array>;
   oficina?(id: string, a: string): Promise<Uint8Array>;
+  /** El códec de la tarjeta gráfica que funciona en este equipo, o nada */
+  grafica?(): Promise<string>;
   cambiarCarpeta?(): Promise<string | null>;
   /** Avisa de que hay `compartidos` nuevos con la app ya abierta */
   alLlegar?(f: () => void): void;

@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('ordenador', {
   estado: () => pedir('estado'),
   novedad: () => pedir('novedad'),
   buscar: () => pedir('buscar'),
+  grafica: () => pedir('grafica'),
   alHaberVersion: (f: () => void) => { ipcRenderer.on('version', () => f()); },
   trabajando: (n: number) => { void pedir('trabajando', n); },
   actualizar: () => { void pedir('actualizar'); },

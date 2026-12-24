@@ -1,10 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, open, readdir, readFile, rename, copyFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { conCalidad, conCaudal, GRAFICAS } from '../ui/motores/grafica';
 import { buscar, instalar, instalarAlCerrar, novedad, vigilar, yaUsada } from './actualizar';
 
 const UI = join(__dirname, 'ui');
@@ -84,6 +85,16 @@ function correr(prog: string, args: string[], alSalir?: (s: string) => void): Pr
   });
 }
 
+/** Que ffmpeg traiga el códec no dice nada de la gráfica ni de su controlador: hay que probar. Con las mismas opciones que luego se usan */
+const sirve = (g: string) => new Promise<boolean>(ok => execFile(ffmpeg(), ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=0.5',
+  ...[conCalidad(g, 1), conCaudal(g, 1000)].flatMap(x => ['-map', '0:v', ...x, '-pix_fmt', 'nv12', '-f', 'null', '-'])], { windowsHide: true, timeout: 15000 }, e => ok(!e)));
+let grafica: Promise<string> | null = null;
+async function buscarGrafica() {
+  if (process.env.ATOMIC_CONVERT_GRAFICA) return process.env.ATOMIC_CONVERT_GRAFICA;   // para las pruebas
+  for (const g of Object.keys(GRAFICAS)) if (await sirve(g)) return g;
+  return '';
+}
+
 const acciones: Record<string, (...d: any[]) => unknown> = {
   estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice(), usada, version: app.getVersion() }),
   novedad: () => novedad(),
@@ -94,6 +105,7 @@ const acciones: Record<string, (...d: any[]) => unknown> = {
     await instalar().catch(() => { throw new Aviso('No he podido poner la versión nueva. Prueba más tarde.'); });
   },
   compartidos: async () => (await Promise.allSettled(llegados.splice(0).map(apuntar))).flatMap(x => x.status === 'fulfilled' ? [x.value] : []),
+  grafica: () => grafica ??= buscarGrafica(),
   registrar: (r: string) => apuntar(r),
   async pegado(nombre: string, datos: Uint8Array) {
     const r = await hueco(temporal(), nombre || 'pegado.png');
