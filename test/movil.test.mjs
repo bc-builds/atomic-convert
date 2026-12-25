@@ -86,6 +86,23 @@ test('foto a la mitad', async () => {
   await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
   assert.match(execFileSync('identify', [join(salida, 'foto.jpg')], { encoding: 'utf8' }), /320x214/);
 });
+test('dos pdf en uno, comprimir y contraseña', async () => {
+  for (const [que, n] of [['juntar', 2], ['cerrar', 1]]) {
+    elegidos = ['doc.pdf', 'doc.pdf'].slice(0, n);
+    await p.click('#elegir');
+    await p.waitForSelector('.ficha .lleno');
+    await p.locator(`.ficha input[value="pdf:${que}"]`).evaluate(e => e.click());
+    if (que === 'cerrar') await p.fill('.ficha input[name=clave]', 'hola');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (process.env.FOTOS) await p.locator('.ficha').screenshot({ path: join(process.env.FOTOS, `movil-pdf-${que}.png`) });
+    await p.locator('.ficha .lleno').evaluate(e => e.click());
+    await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
+    assert.match(await p.locator('.casilla').last().locator('.estado').textContent(), /Guardado/);
+  }
+  const paginas = (...a) => +/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', a, { encoding: 'utf8' }))[1];
+  assert.equal(paginas(join(salida, 'doc y 1 más.pdf')), 2 * paginas(join(M, 'doc.pdf')));
+  assert.equal(paginas('-upw', 'hola', join(salida, 'doc con contraseña.pdf')), paginas(join(M, 'doc.pdf')));
+});
 test('avisa de la versión nueva', async () => {
   assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 9.9.9 (71,0 MB)');
   assert.equal(bajadas, 0);   // con datos no baja nada sin permiso

@@ -21,6 +21,9 @@ La app reparte la calidad y, si hace falta, encoge la imagen.
 
 **Tamaño de las fotos:** puedes encogerlas por ancho, por lado largo o por porcentaje, una o muchas a la vez y también sin cambiar de formato. Nunca las agranda: la que ya es más pequeña se queda con su tamaño.
 
+**PDF:** varios se juntan en uno, en el orden que elijas. De uno puedes sacar o quitar páginas (`1-3, 5, 8-`) o partirlo en un PDF por página, y a todos comprimirlos y ponerles o quitarles la contraseña
+(AES-256; para quitarla hay que saberla). Al sacar páginas no queda dentro nada de las otras. Comprimir solo toca las fotos: el texto sigue siendo texto.
+
 **Recortar:** en un vídeo o audio puedes quedarte solo con un trozo, también sin cambiar de formato. El corte es exacto, así que el vídeo se rehace.
 
 **Tarjeta gráfica (ordenador):** si hay una NVIDIA, Intel o AMD que funcione, sale una casilla para hacer con ella los MP4, MKV y MOV. Va más rápido y,
@@ -75,7 +78,7 @@ de versión nueva, una vez tras actualizar y en Releases. Sin entrada nueva, no 
 
 ## Créditos
 
-FFmpeg (GPL), ImageMagick, 7-Zip, PDF.js, Mammoth, SheetJS, docx, pdfmake, [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) por el ffmpeg de Android, y la fuente JetBrains Mono (OFL).
+FFmpeg (GPL), ImageMagick, 7-Zip, [qpdf](https://github.com/qpdf/qpdf) (Apache-2.0), PDF.js, Mammoth, SheetJS, docx, pdfmake, [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) por el ffmpeg de Android, y la fuente JetBrains Mono (OFL).
 
 ## Licencia
 

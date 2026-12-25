@@ -2,9 +2,10 @@ import type { Calidad, Medida } from '../formatos';
 import type { Encargo } from '../obrero';
 import type { Entrada } from '../puente';
 import type { Corte } from '../recortar';
+import type { Orden } from '../seguir-pdf';
 
 /** Un archivo por convertir. `de` es la extensión real, ya con alias resueltos; `tope`, los bytes de los que no puede pasar (0: da igual); `grafica`, el códec de GRAFICAS o nada */
-export interface Trabajo { ent: Entrada; de: string; a: string; calidad: Calidad; tope: number; oficina: boolean; grafica: string; corte: Corte | null; medida: Medida | null; avance: (pct: number | null) => void }
+export interface Trabajo { ent: Entrada; de: string; a: string; calidad: Calidad; tope: number; oficina: boolean; grafica: string; corte: Corte | null; medida: Medida | null; orden: Orden | null; avance: (pct: number | null) => void }
 export type Hecho = { nombre: string; datos: Uint8Array };
 
 // Cada hilo arranca de un blob: así funciona igual con el esquema de Electron y dentro del WebView de Android
@@ -25,12 +26,13 @@ let obrero: Worker | null = null, soltar: ((e: Error) => void) | null = null;
 export type Sale = Uint8Array[] & { mide?: string; igual?: boolean };
 export async function encargar(e: Encargo): Promise<Sale> {
   const w = obrero ??= await hilo('/obrero.js');
-  const binario = e.que === 'fuente' ? new Uint8Array() : await wasm(e.que === 'imagen' ? '/magick.wasm' : '/7zz.wasm');
+  const binario = e.que === 'fuente' ? new Uint8Array() : await wasm(({ imagen: '/magick.wasm', comprimido: '/7zz.wasm', pdf: '/qpdf.wasm' })[e.que]);
+  const otro = e.que === 'pdf' && e.orden.que === 'comprimir' ? await wasm('/magick.wasm') : null;   // para las fotos de dentro
   return new Promise((ok, mal) => {
     soltar = mal;
     w.onmessage = ev => ev.data.error ? mal(Error(ev.data.error)) : ok(Object.assign(ev.data.r, { mide: ev.data.mide, igual: ev.data.igual }));
     w.onerror = () => { pararObrero(); mal(Error('Es demasiado grande o está dañado.')); };
-    w.postMessage({ e, wasm: binario });
+    w.postMessage({ e, wasm: binario, otro });
   });
 }
 export function pararObrero() {

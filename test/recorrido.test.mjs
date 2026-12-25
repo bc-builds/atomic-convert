@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { _electron } from 'playwright-core';
+import { hacerPdf } from './pdf.mjs';
 
 const raiz = join(import.meta.dirname, '..'), M = process.env.MUESTRAS ?? mkdtempSync(join(tmpdir(), 'muestras-'));
 if (!process.env.MUESTRAS) execFileSync('bash', [join(raiz, 'test/muestras.sh'), M, join(raiz, 'ui/fonts/x')]);
@@ -68,12 +69,12 @@ async function convertir(nombres, a, calidad = 'media', mb = '', desde = '', has
 const nuevos = previos => readdirSync(salida, { recursive: true }).filter(x => !previos.has(x) && statSync(join(salida, x)).isFile()).map(x => join(salida, x));
 
 const malos = /^(roto|vacio|secreto|mudo|mentira|cmyk|portada)/;
-const muestras = readdirSync(M).filter(n => new RegExp(process.env.SOLO ?? '').test(n) && !malos.test(n) && !['clip-movil.mp4', 'girada.jpg'].includes(n) && statSync(join(M, n)).isFile());
+const muestras = readdirSync(M).filter(n => new RegExp(process.env.SOLO ?? '').test(n) && !malos.test(n) && !['clip-movil.mp4', 'girada.jpg'].includes(n) && !n.startsWith('zz-') && statSync(join(M, n)).isFile());
 for (const n of muestras.filter((_, i) => i % partes === parte - 1)) {
   test(n, async t => {
     await soltar(n);
     if (!await p.locator('.ficha').count()) { t.diagnostic(await p.innerText('#aviso')); assert.ok(process.env.SIN_OFICINA, 'no ofrece nada'); return; }
-    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.filter(i => !/ligero|recortado|pequeño/.test(i.nextSibling.textContent)).map(i => i.value));
+    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.filter(i => !i.value.startsWith('pdf:') && !/ligero|recortado|pequeño/.test(i.nextSibling.textContent)).map(i => i.value));
     await pulsar('.ficha .quitar');
     for (const a of formatos) await t.test('→ ' + a, async () => {
       const previos = new Set(readdirSync(salida, { recursive: true }));
@@ -200,6 +201,82 @@ if (parte === 4) {
   });
 }
 if (parte === 1) {
+  execFileSync('convert', [join(M, 'foto.jpg'), '-resize', '3000x2000!', '-attenuate', '.3', '+noise', 'Gaussian', '-quality', '95', join(M, 'zz-grande.jpg')]);
+  hacerPdf(join(M, 'zz-cinco.pdf'), 5, { w: 3000, h: 2000, jpg: readFileSync(join(M, 'zz-grande.jpg')) });
+  hacerPdf(join(M, 'zz-dos.pdf'), 2, null, 'OTRO');
+  const palabras = (f, ...a) => sh('pdftotext', ...a, f, '-').match(/(SECRETO|OTRO)\d/g) ?? [], C5 = 'zz-cinco.pdf', D2 = 'zz-dos.pdf';
+  /** Todo lo que lleva dentro, aunque no se vea: se descomprime cada trozo */
+  const dentro = f => JSON.parse(sh('python3', '-c', `import re,sys,zlib,json
+b=open(sys.argv[1],'rb').read();t=b
+for m in re.finditer(rb'stream\\r?\\n',b):
+    try:t+=zlib.decompressobj().decompress(b[m.end():])
+    except Exception:pass
+print(json.dumps(sorted({x.decode() for x in re.findall(rb'SECRETO\\d|INDICE',t)})))`, f));
+  async function hacer(ns, que, { hojas, modo, clave, apretar } = {}) {
+    const x = new Set(readdirSync(salida, { recursive: true })), antes = await p.locator('.casilla').count();
+    await soltar(...[ns].flat());
+    await pulsar(`.ficha input[name=a][value="pdf:${que}"]`);
+    if (hojas != null) await p.fill('.ficha input[name=hojas]', hojas);
+    if (clave != null) await p.fill('.ficha input[name=clave]', clave);
+    if (modo) await pulsar(`.ficha input[name=modo][value=${modo}]`);
+    if (apretar) await pulsar(`.ficha input[name=apretar][value=${apretar}]`);
+    if (process.env.FOTOS) await p.locator('.ficha').screenshot({ path: join(process.env.FOTOS, `pdf-${que}.png`) });
+    await pulsar('.ficha .lleno');
+    if (await p.locator('.ficha').count()) return { estado: await p.innerText('#aviso'), f: [] };
+    await p.locator('.casilla').nth(antes).getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
+    return { estado: (await p.locator('.casilla').nth(antes).locator('.estado').textContent()).trim(), f: nuevos(x).sort() };
+  }
+  const bien = (n, ns, que, op, ver) => test('pdf: ' + n, async () => { const r = await hacer(ns, que, op); assert.match(r.estado, /^Guardado/, r.estado); await ver(r.f, r.estado); });
+  const mal = (n, ns, que, op, dice) => test('pdf: ' + n, async () => { const r = await hacer(ns, que, op); assert.match(r.estado, dice); assert.equal(r.f.length, 0); });
+  bien('juntar', [C5, D2], 'juntar', {}, f => { assert.equal(f.length, 1); assert.match(f[0], /zz-cinco y 1 más\.pdf$/); assert.deepEqual(palabras(f[0]), ['SECRETO1', 'SECRETO2', 'SECRETO3', 'SECRETO4', 'SECRETO5', 'OTRO1', 'OTRO2']); });
+  test('pdf: juntar en otro orden', async () => {
+    const x = new Set(readdirSync(salida, { recursive: true })), antes = await p.locator('.casilla').count();
+    await soltar(C5, D2, 'doc.pdf'); await pulsar('.ficha input[name=a][value="pdf:juntar"]');
+    await p.click(`.orden button[aria-label="Subir ${D2}"]`);
+    assert.deepEqual(await p.locator('.orden span').allTextContents(), ['1. ' + D2, '2. ' + C5, '3. doc.pdf']);
+    if (process.env.FOTOS) await p.locator('.ficha').screenshot({ path: join(process.env.FOTOS, 'pdf-orden.png') });
+    await pulsar('.ficha .lleno'); await p.locator('.casilla').nth(antes).getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
+    assert.deepEqual(palabras(nuevos(x)[0]).slice(0, 3), ['OTRO1', 'OTRO2', 'SECRETO1']);
+  });
+  bien('sacar páginas no deja nada de las otras', C5, 'paginas', { hojas: '3, 1', modo: 'solo' }, f => { assert.deepEqual(palabras(f[0]), ['SECRETO3', 'SECRETO1']); assert.deepEqual(dentro(f[0]), ['SECRETO1', 'SECRETO3']); });
+  bien('quitar páginas', C5, 'paginas', { hojas: '2-3', modo: 'quitar' }, f => { assert.deepEqual(palabras(f[0]), ['SECRETO1', 'SECRETO4', 'SECRETO5']); assert.deepEqual(dentro(f[0]), ['SECRETO1', 'SECRETO4', 'SECRETO5']); });
+  bien('un PDF por página', C5, 'paginas', { hojas: '', modo: 'sueltas' }, (f, e) => { assert.match(e, /5 PDF/); f = f.filter(x => x.endsWith('.pdf')); assert.deepEqual(f.map(x => dentro(x)), [1, 2, 3, 4, 5].map(i => ['SECRETO' + i])); });
+  bien('sueltas y salteadas', C5, 'paginas', { hojas: '5, 2', modo: 'sueltas' }, f => { f = f.filter(x => x.endsWith('.pdf')); assert.deepEqual(f.map(x => dentro(x)), [['SECRETO5'], ['SECRETO2']]); });
+  bien('de la 4 al final', C5, 'paginas', { hojas: '4-' }, f => assert.deepEqual(palabras(f[0]), ['SECRETO4', 'SECRETO5']));
+  mal('páginas que no hay', C5, 'paginas', { hojas: '4-9' }, /Solo tiene 5 páginas/); mal('páginas sin sentido', C5, 'paginas', { hojas: '5-2' }, /No entiendo esas páginas/);
+  mal('sin decir páginas', C5, 'paginas', { hojas: '' }, /Escribe qué páginas/); mal('quitarlas todas', C5, 'paginas', { hojas: '1-', modo: 'quitar' }, /no quedaría ninguna/);
+  const pesos = {};
+  for (const apretar of ['alta', 'media', 'ligera']) bien('comprimir ' + apretar, C5, 'comprimir', { apretar }, (f, e) => {
+    pesos[apretar] = statSync(f[0]).size; assert.match(e, /\(-|−\d+ %\)/); assert.equal(palabras(f[0]).length, 5);
+    const [, , , w, h, color] = sh('pdfimages', '-list', f[0]).trim().split('\n')[2].trim().split(/\s+/);
+    assert.deepEqual([w, color], [{ alta: '2573', media: '1755', ligera: '1170' }[apretar], 'rgb']); assert.ok(Math.abs(w / h - 1.5) < .01);
+    // y la foto se ve igual que antes
+    const saca = (g, s) => execFileSync('pdftoppm', ['-r', '50', '-f', '2', '-l', '2', '-singlefile', '-png', g, join(M, s)]);
+    saca(join(M, C5), 'zz-a'); saca(f[0], 'zz-b');
+    const d = parseFloat(spawnSync('compare', ['-metric', 'PSNR', join(M, 'zz-a.png'), join(M, 'zz-b.png'), 'null:'], { encoding: 'utf8' }).stderr);
+    assert.ok(d > 28, 'se parece poco: ' + d);
+  });
+  test('pdf: cada nivel pesa menos', () => assert.ok(pesos.ligera < pesos.media && pesos.media < pesos.alta && pesos.alta < statSync(join(M, C5)).size, JSON.stringify(pesos)));
+  test('pdf: comprimir uno sin fotos', async () => { const r = await hacer(D2, 'comprimir'); if (r.f.length) assert.ok(statSync(r.f[0]).size < statSync(join(M, D2)).size); else assert.match(r.estado, /ya va muy apretado/); });
+  test('pdf: comprimir dos veces no lo engorda', async () => { const a = await hacer(C5, 'comprimir', { apretar: 'ligera' }); writeFileSync(join(M, 'zz-ya.pdf'), readFileSync(a.f[0])); assert.match((await hacer('zz-ya.pdf', 'comprimir', { apretar: 'alta' })).estado, /ya va muy apretado/); });
+  test('pdf: 200 páginas sueltas en un rato razonable', async () => {
+    hacerPdf(join(M, 'zz-largo.pdf'), 200, null, 'OTRO', false);
+    const t = Date.now(), r = await hacer('zz-largo.pdf', 'paginas', { hojas: '', modo: 'sueltas' });
+    assert.match(r.estado, /200 PDF/); assert.ok(Date.now() - t < 15000, `${Date.now() - t} ms`); assert.match(sh('pdftotext', r.f.filter(x => x.endsWith('.pdf'))[122], '-'), /OTRO123/);
+  });
+  let cerrado;
+  bien('poner contraseña', C5, 'cerrar', { clave: 'cañón € 1' }, f => {
+    cerrado = 'zz-cerrado.pdf'; writeFileSync(join(M, cerrado), readFileSync(f[0]));
+    assert.match(sh('pdfinfo', '-upw', 'cañón € 1', f[0]), /AES-256/); assert.equal(palabras(f[0], '-upw', 'cañón € 1').length, 5);
+    assert.notEqual(spawnSync('pdfinfo', [f[0]]).status, 0); assert.deepEqual(dentro(f[0]), []);
+  });
+  mal('contraseña vacía', C5, 'cerrar', { clave: '  ' }, /Escribe la contraseña/);
+  test('pdf: con contraseña no se puede más', async () => {
+    assert.match((await hacer(cerrado, 'abrir', { clave: 'otra' })).estado, /Esa no es la contraseña/); assert.match((await hacer(cerrado, 'abrir', { clave: '' })).estado, /Necesita contraseña/);
+    assert.match((await hacer([D2, cerrado], 'juntar')).estado, /zz-cerrado\.pdf: tiene contraseña/); assert.match((await hacer(cerrado, 'comprimir')).estado, /Tiene contraseña/);
+  });
+  test('pdf: quitar contraseña', async () => { const r = await hacer(cerrado, 'abrir', { clave: 'cañón € 1' }); assert.match(r.estado, /^Guardado/, r.estado); assert.equal(palabras(r.f[0]).length, 5); assert.match(sh('pdfinfo', r.f[0]), /Encrypted:\s+no/); });
+  mal('quitar la que no hay', D2, 'abrir', { clave: 'x' }, /No tiene contraseña/); mal('uno roto', ['doc.pdf', 'roto.pdf'], 'juntar', {}, /roto\.pdf: no he podido abrirlo/);
   const falla = (n, a, que) => test(`${n} → ${a}: lo explica`, async () => { const previos = new Set(readdirSync(salida, { recursive: true })); assert.match(await convertir([n], a), que); assert.deepEqual(nuevos(previos), []); });
   falla('roto.docx', 'pdf', /dañado/); falla('roto.png', 'jpg', /dañada/); falla('roto.mp4', 'mp3', /dañado/); falla('roto.pdf', 'txt', /dañado/); falla('roto.zip', '7z', /dañado/);
   falla('vacio.jpg', 'png', /vacío/); falla('secreto.zip', '7z', /contraseña/); falla('mudo.mp4', 'mp3', /no tiene sonido/);

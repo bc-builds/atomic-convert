@@ -11,6 +11,7 @@ await Promise.all([
 cpSync('ui', 'dist/ui', { recursive: true, filter: f => !/\.ts$|motores|novedades/.test(f) });
 cpSync('node_modules/@imagemagick/magick-wasm/dist/x86/magick.wasm', 'dist/ui/magick.wasm');
 cpSync('node_modules/7z-wasm/7zz.wasm', 'dist/ui/7zz.wasm');
+cpSync('node_modules/@neslinesli93/qpdf-wasm/dist/qpdf.wasm', 'dist/ui/qpdf.wasm');
 for (const d of ['cmaps', 'standard_fonts', 'wasm']) cpSync(`node_modules/pdfjs-dist/${d}`, `dist/ui/pdfjs/${d}`, { recursive: true });
 
 // «Convertir con Atomic Convert» al hacer clic derecho en Windows, solo en lo que la app sabe abrir. Lo pone el instalador y lo quita al desinstalar

@@ -72,6 +72,8 @@ export function salidasComunes(exts: string[], oficina: boolean): Grupo[] {
   const vale = (x: string) => !(unicas.length === 1 && x === unicas[0]) && todas.every(t => t.some(g => g.formatos.includes(x)));
   const f = familia(unicas[0])!, sale = (x: string) => todas[0].some(g => g.formatos.includes(x));
   const propio = unicas.length === 1 && (conCalidad(unicas[0], f) || ((f === 'imagen' || (exts.length === 1 && recortable(f))) && sale(unicas[0]))) ? [{ titulo: MISMO, formatos: unicas }] : [];
+  // con un PDF se pueden hacer cosas sin que deje de serlo
+  if (unicas.length === 1 && unicas[0] === 'pdf') propio.push({ titulo: 'Sigue en PDF', formatos: lista(exts.length > 1 ? 'pdf:juntar pdf:comprimir pdf:cerrar pdf:abrir' : 'pdf:paginas pdf:comprimir pdf:cerrar pdf:abrir') });
   return [...todas[0].map(g => ({ ...g, formatos: g.formatos.filter(vale) })).filter(g => g.formatos.length), ...propio];
 }
 /** Un mp4 que siga siendo mp4 pero no pase de tantos MB, o recortado, o más pequeño */

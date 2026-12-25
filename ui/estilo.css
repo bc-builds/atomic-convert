@@ -46,6 +46,14 @@ legend { padding: 0; font-size: 13px; margin-bottom: 8px; }
 .tiempos { display: flex; gap: 12px; margin-bottom: 10px; }
 .tiempos label { flex: 1; max-width: 160px; }
 .tiempos input { display: block; width: 100%; margin-top: 6px; }
+.campo { display: block; margin: 0 0 16px; font-size: 13px; }
+.campo input { display: block; width: 100%; margin-top: 6px; }
+.nota { margin: -6px 0 16px; font-size: 13px; }
+.orden { list-style: none; margin: 0 0 16px; padding: 0; font-size: 13px; }
+.orden li { display: flex; align-items: center; border: 1px solid var(--b); margin-bottom: -1px; }
+.orden span { flex: 1; min-width: 0; padding: 8px 12px; overflow-wrap: anywhere; }
+.orden button { margin: 0; align-self: stretch; width: 44px; padding: 0; border-width: 0 0 0 1px; }
+.orden button:disabled { border-style: solid; color: var(--n); }
 .ficha .lleno { width: 100%; }
 
 /* ---- casillas ---- */

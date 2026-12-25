@@ -1,14 +1,17 @@
 import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo más nuevo de JavaScript
 // Lo pesado (imágenes, comprimidos, fuentes) va en un hilo aparte para que la pantalla no se congele
-import { AlphaAction, ColorSpace, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickGeometry, MagickReadSettings, type IMagickImage } from '@imagemagick/magick-wasm';
+import { AlphaAction, ColorSpace, ColorType, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickGeometry, MagickReadSettings, type IMagickImage } from '@imagemagick/magick-wasm';
 import SevenZip from '7z-wasm';
 import { unzlibSync, zlibSync } from 'fflate';
+import { pdf, type Rehacer } from './obrero-qpdf';
+import type { Orden } from './seguir-pdf';
 import type { Sale } from './motores/comun';
 import type { Calidad, Medida } from './formatos';
 
 export type Encargo =
   | { que: 'imagen'; datos: Uint8Array; de: string; a: string; calidad: Calidad; tope: number; medida: Medida | null }
   | { que: 'comprimido'; datos: Uint8Array; de: string; a: string }
+  | { que: 'pdf'; datos: Uint8Array[]; nombres: string[]; orden: Orden }
   | { que: 'fuente'; datos: Uint8Array; de: string; a: string };
 
 const CALIDAD: Record<string, Record<Calidad, number>> = {
@@ -74,6 +77,27 @@ function preparar(c: IMagickImage, e: { a: string; calidad: Calidad }) {
   if (CALIDAD[e.a]) c.quality = CALIDAD[e.a][e.calidad];
   if (e.a === 'avif') c.settings.setDefine(MagickFormat.Heic, 'speed', '7');
 }
+
+/** Una foto de dentro de un PDF. Tiene que seguir teniendo los mismos canales, que el PDF los lleva apuntados */
+const canales = (j: Uint8Array) => {
+  for (let p = 2; p < j.length - 9; p += 2 + (j[p + 2] << 8 | j[p + 3])) if (j[p + 1] >= 0xc0 && j[p + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(j[p + 1])) return j[p + 9];
+  return 0;
+};
+const rehacerCon = (wasm: Uint8Array): Rehacer => async (jpg, largo, calidad) => {
+  const n = canales(jpg);
+  if (jpg.length < 4096 || (n !== 1 && n !== 3)) return null;   // las de imprenta (CMYK) no se tocan
+  await (magick ??= initializeImageMagick(wasm));
+  try {
+    return ImageMagick.read(jpg, MagickFormat.Jpeg, c => {
+      const k = Math.min(1, largo / Math.max(c.width, c.height));
+      if (k < 1) c.resize(Math.max(1, Math.round(c.width * k)), Math.max(1, Math.round(c.height * k)));
+      c.quality = Math.min(calidad, c.quality || 100);
+      c.colorType = n === 1 ? ColorType.Grayscale : ColorType.TrueColor;
+      const datos = c.write(MagickFormat.Jpeg, d => d.slice());
+      return datos.length < jpg.length * .9 && canales(datos) === n ? { datos, w: c.width, h: c.height } : null;
+    });
+  } catch { return null; }   // la que no se entienda se queda como está
+};
 
 async function comprimido(e: Extract<Encargo, { que: 'comprimido' }>, wasm: Uint8Array): Promise<Uint8Array[]> {
   let dicho = '';
@@ -153,10 +177,10 @@ function deWoff(s: Uint8Array): Uint8Array {
   return r;
 }
 
-self.onmessage = async (ev: MessageEvent<{ e: Encargo; wasm: Uint8Array }>) => {
-  const { e, wasm } = ev.data;
+self.onmessage = async (ev: MessageEvent<{ e: Encargo; wasm: Uint8Array; otro: Uint8Array | null }>) => {
+  const { e, wasm, otro } = ev.data;
   try {
-    const r: Sale = await (e.que === 'imagen' ? imagen(e, wasm) : e.que === 'comprimido' ? comprimido(e, wasm) : fuente(e));
+    const r: Sale = await (e.que === 'imagen' ? imagen(e, wasm) : e.que === 'comprimido' ? comprimido(e, wasm) : e.que === 'pdf' ? pdf(e.datos, e.nombres, e.orden, wasm, rehacerCon(otro!)) : fuente(e));
     (self as unknown as Worker).postMessage({ r: [...r], mide: r.mide, igual: r.igual }, r.map(x => x.buffer as ArrayBuffer));
   } catch (x) {
     console.error(x);

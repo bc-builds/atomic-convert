@@ -49,6 +49,12 @@ for (const [n, tipo, ...aes] of muestras) for (const a of aes) {
   console.log(`${n} → ${a}: ${estado}`);
   assert.match(estado, /^Guardado/);
 }
+// el motor de los PDF también arranca en el WebView
+compartir('nota.pdf', 'application/pdf');
+await p.waitForSelector('.ficha .lleno', { timeout: 30000 });
+await p.evaluate(() => { const i = document.querySelector('.ficha input[value="pdf:cerrar"]'); i.click(); i.form.clave.value = 'hola'; i.form.querySelector('.lleno').click(); });
+await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 120000 });
+console.log('Contraseña:', (await p.locator('.casilla').last().locator('.estado').textContent()).trim());
 // recortar: el reproductor va por trozos, y luego de 0,5 a 1,5 s sin pasar de 0,03 MB (dos pasadas de ffmpeg)
 compartir('clip.mp4', 'video/mp4');
 await p.waitForSelector('.ficha .lleno', { timeout: 30000 });
@@ -68,6 +74,7 @@ for (const a of ['mp3', 'webm', 'mkv', 'mp4']) {
   assert.ok(a === 'mp4' ? d > .9 && d < 1.15 : d > 1.8 && d < 2.4, `${a} dura ${d}`);
 }
 assert.match(sh('pdftotext', join(D, 'nota.pdf'), '-'), /Otoño en Núñez/);
+assert.match(sh('pdfinfo', '-upw', 'hola', join(D, 'nota con contraseña.pdf')), /AES-256/);
 assert.match(readFileSync(join(D, 'nota.txt'), 'utf8'), /Otoño en Núñez/);
 assert.match(sh('file', join(D, 'foto.webp')), /320x240/);
 await p.waitForSelector('#novedad:not([hidden])');

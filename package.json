@@ -18,6 +18,7 @@
   "devDependencies": {
     "@e965/xlsx": "^0.20.3",
     "@imagemagick/magick-wasm": "^0.0.47",
+    "@neslinesli93/qpdf-wasm": "^0.3.1",
     "@types/node": "^26.6.12",
     "@types/turndown": "^5.0.6",
     "7z-wasm": "^1.2.0",

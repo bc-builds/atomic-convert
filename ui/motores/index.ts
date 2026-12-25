@@ -83,6 +83,17 @@ async function paginas(b: Uint8Array, t: Trabajo, base: string): Promise<Salida[
   return r;
 }
 
+/** Lo que se le hace a un PDF sin que deje de serlo */
+export async function seguirPdf(ts: Trabajo[]): Promise<Salida[]> {
+  const orden = ts[0].orden!, base = sinExtension(ts[0].ent.nombre), datos: Uint8Array[] = [];
+  if (ts.reduce((s, t) => s + t.ent.bytes, 0) > TOPE) throw Error(`Entre todos son demasiado grandes: puedo con ${TOPE >= 1e9 ? '1,5 GB' : '250 MB'}.`);
+  for (const t of ts) datos.push(await leer(t));
+  const r = await encargar({ que: 'pdf', datos, nombres: ts.map(t => t.ent.nombre), orden });
+  if (orden.que === 'paginas' && orden.modo === 'sueltas') return guardar(numerar(r, base, 'pdf'), base);
+  const nombre = { juntar: `${base} y ${ts.length - 1} más`, paginas: orden.que !== 'paginas' ? '' : `${base} ${orden.modo === 'quitar' ? 'sin ' : ''}páginas ${orden.paginas.slice(0, 40)}`, comprimir: base, cerrar: `${base} con contraseña`, abrir: `${base} sin contraseña` }[orden.que];
+  return guardar([{ nombre: nombre + '.pdf', datos: r[0] }], base);
+}
+
 /** Varias imágenes en un solo PDF, en orden */
 export async function juntar(ts: Trabajo[], nombre: string): Promise<Salida[]> {
   const jpgs: Uint8Array[] = [];
