@@ -117,6 +117,27 @@ if (parte === 2) {
   test('si ya pesa menos no lo toca', async () => { await soltar('foto.jpg'); await pulsar('.ficha input[name=a][value=jpg]'); await pulsar('.ficha .lleno'); assert.match(await p.innerText('#aviso'), /Ya pesa menos de 1 MB/); });
 }
 if (parte === 3) {
+  test('dice cuánto queda y llena la barra de tareas', async () => {
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=40', '-f', 'lavfi', '-i', 'sine=d=40', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', join(M, 'zz-rato.mp4')]);
+    await app.evaluate(({ BrowserWindow }) => { const v = BrowserWindow.getAllWindows()[0], de = v.setProgressBar.bind(v); globalThis.barra = []; v.setProgressBar = (x, o) => { globalThis.barra.push([x, o?.mode]); de(x, o); }; });
+    await soltar('zz-rato.mp4');
+    await pulsar('.ficha input[name=a][value=webm]'); await pulsar('.ficha input[name=calidad][value=media]');
+    const n = await p.locator('.casilla').count();
+    await pulsar('.ficha .lleno');
+    await soltar('foto.jpg'); await pulsar('.ficha input[name=a][value=png]'); await pulsar('.ficha .lleno');   // y otra detrás, en cola
+    const c = p.locator('.casilla').nth(n);
+    await c.locator('.resta:not(:empty)').waitFor({ timeout: 30000 });
+    assert.match(await c.locator('.resta').textContent(), /^(Quedan \d+ (s|min)|Queda 1 min|Casi está)$/);
+    if (process.env.FOTOS) await c.screenshot({ path: join(process.env.FOTOS, 'resta.png') });
+    // lo que dice se parece a lo que luego tarda
+    const [ms, dice] = [Date.now(), await c.locator('.resta').textContent()];
+    await p.locator('.casilla').nth(n + 1).getByText('Quitar', { exact: true }).waitFor({ timeout: 120000 });
+    console.log(`   ${dice} → tardó ${Math.round((Date.now() - ms) / 1000)} s`);
+    assert.equal(await c.locator('.resta').textContent(), '');
+    const b = await app.evaluate(() => globalThis.barra), van = b.filter(x => x[1] === 'normal').map(x => x[0]);
+    assert.equal(b[0][1], 'indeterminate'); assert.deepEqual(b.at(-1), [-1, 'none']);
+    assert.ok(van.length > 5 && van.every((x, i) => x > 0 && x <= 1 && (!i || x >= van[i - 1])), JSON.stringify(van));
+  });
   const dura = f => parseFloat(sh('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f));
   const corta = (n, a, q, [desde, hasta], espera, ademas = () => {}, mb = '') => test(`${n} → ${a} de ${desde || 0} a ${hasta || 'fin'} (${q})`, async () => {
     const x = new Set(readdirSync(salida, { recursive: true }));

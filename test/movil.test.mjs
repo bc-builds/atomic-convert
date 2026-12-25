@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync, appendF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { buildSync } from 'esbuild';
 import { chromium } from 'playwright-core';
 
 const raiz = join(import.meta.dirname, '..'), M = process.env.MUESTRAS ?? mkdtempSync(join(tmpdir(), 'muestras-'));
@@ -56,6 +57,12 @@ async function convertir(nombres, a) {
   return (await c.locator('.estado').textContent()).trim();
 }
 const texto = f => execFileSync('pdftotext', ['-layout', join(salida, f), '-'], { encoding: 'utf8' });
+test('cuánto queda, en vídeos de todos los largos', async () => {
+  const js = buildSync({ entryPoints: [join(raiz, 'ui/ritmo.ts')], bundle: true, format: 'esm', write: false }).outputFiles[0].text, { Ritmo } = await import('data:text/javascript,' + encodeURIComponent(js));
+  const va = (total, t) => { const r = new Ritmo(); for (let s = 0; s <= t; s += .5) r.apuntar(s / total * 100, s * 1000); return r.queda(t * 1000); };
+  assert.deepEqual([va(40, 1), va(40, 20), va(40, 35), va(600, 300), va(600, 530), va(9000, 60), va(9000, 1800), va(20000, 7000)], ['', 'Quedan 20 s', 'Casi está', 'Quedan 5 min', 'Queda 1 min', 'Quedan 2 h 29 min', 'Quedan 2 h', 'Quedan 3 h 37 min']);
+  const r = new Ritmo(); r.apuntar(0, 0); r.apuntar(50, 10000); assert.equal(r.queda(10000), 'Quedan 10 s'); r.apuntar(5, 11000); assert.equal(r.queda(11000), '');   // si vuelve a empezar, a contar de cero
+});
 test('no se sale por los lados', async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
 test('foto → webp llega entera', async () => { assert.match(await convertir(['foto.jpg'], 'webp'), /^Guardado/); assert.match(execFileSync('identify', [join(salida, 'foto.webp')], { encoding: 'utf8' }), /640x427/); });
 test('foto → bmp (varios trozos) llega entera', async () => { assert.match(await convertir(['foto.jpg'], 'bmp'), /^Guardado/); assert.match(execFileSync('identify', [join(salida, 'foto.bmp')], { encoding: 'utf8' }), /640x427/); });

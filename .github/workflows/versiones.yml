@@ -108,6 +108,9 @@ jobs:
           mkdir apk
           for abi in arm64-v8a armeabi-v7a; do
             cp "android/app/build/outputs/apk/release/app-$abi-release.apk" "apk/Atomic-Convert-$VERSION-$abi.apk"
+            # con otra firma, los móviles que ya la tienen no podrían actualizarse. Esta huella es pública: va en cada APK
+            "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs "apk/Atomic-Convert-$VERSION-$abi.apk" | tee certificado
+            grep -q beb0efe8842009a7f5f46cfd194cacb8b8bc7c8a0ffeb6c561c9023b7926e1d8 certificado || { echo "::error::El APK lleva otra firma: el secreto FIRMA ha cambiado."; exit 1; }
           done
       - uses: actions/upload-artifact@v6
         if: steps.firma.outputs.lista == 'si'

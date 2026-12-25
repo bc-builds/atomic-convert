@@ -26,6 +26,8 @@ La app reparte la calidad y, si hace falta, encoge la imagen.
 
 **Recortar:** en un vídeo o audio puedes quedarte solo con un trozo, también sin cambiar de formato. El corte es exacto, así que el vídeo se rehace.
 
+**Cuánto queda:** los vídeos y audios largos dicen el tiempo que falta, según lo rápido que va el último medio minuto. En Windows, el icono de la barra de tareas enseña el progreso de todo lo que hay en cola.
+
 **Tarjeta gráfica (ordenador):** si hay una NVIDIA, Intel o AMD que funcione, sale una casilla para hacer con ella los MP4, MKV y MOV. Va más rápido y,
 a igual tamaño, se ve algo peor. Si no puede con un vídeo, se repite con el procesador.
 

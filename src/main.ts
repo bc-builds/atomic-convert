@@ -100,6 +100,8 @@ async function buscarGrafica() {
 const acciones: Record<string, (...d: any[]) => unknown> = {
   estado: () => ({ carpeta: carpeta(), oficina: !!libreoffice(), usada, version: app.getVersion(), player: hayPlayer() }),
   novedad: () => novedad(),
+  // 0 es que aún no se sabe cuánto falta: la barra va y viene
+  progreso: (x: number | null) => ventana?.setProgressBar(x === null ? -1 : x || 2, { mode: x === null ? 'none' : x ? 'normal' : 'indeterminate' }),
   trabajando: (n: number) => { quedan = n; },
   buscar: () => buscar().catch(() => { throw new Aviso('No he podido mirar si hay versión nueva. Revisa tu conexión y prueba otra vez.'); }),
   async actualizar() {

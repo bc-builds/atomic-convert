@@ -65,7 +65,10 @@ export async function medios(t: Trabajo, nombre: string): Promise<Salida> {
     Object.assign(f, { segundos: trozo.dura, entera: false, bytes: total ? t.ent.bytes * trozo.dura / total : t.ent.bytes });
   }
   const correr = (pasadas: string[][]) => puente.ffmpeg(t.ent.id, pasadas, nombre, t.tope, trozo,
-    (s, i) => t.avance(f.segundos ? Math.min(99, (i + Math.min(1, s / f.segundos)) / pasadas.length * 100) : null));
+    (s, i) => {
+      const primera = pasadas.length < 2 ? 1 : t.a === 'webm' ? .27 : .5, x = Math.min(1, s / f.segundos);   // en webm la segunda pasada tarda casi el triple
+      t.avance(f.segundos ? Math.min(99, (i ? primera + (1 - primera) * x : primera * x) * 100) : null);
+    });
   const hacer = (g: string) => t.tope ? conTope(t, f, correr, g) : correr([argumentos(t.a, t.calidad, f, g)]);
   const g = SALE.includes(t.a) ? t.grafica : '';
   let con = g && argumentos(t.a, t.calidad, f, g).includes(g) || (g && t.tope) ? `con la gráfica ${GRAFICAS[g].marca}` : '';

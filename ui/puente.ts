@@ -45,6 +45,8 @@ export interface Puente {
   elegir?(): Promise<Entrada[]>;
   compartir?(ids: string[]): void;
   trabajando?(quedan: number): void;
+  /** De 0 a 1, en la barra de tareas. null: ya no hay nada */
+  progreso?(parte: number | null): void;
 }
 
 interface Kotlin {

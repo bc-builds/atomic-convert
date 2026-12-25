@@ -4,6 +4,7 @@ import { admitidos, conCalidad, extension, EXTENSIONES, familia, MISMO, NOMBRES,
 import { convertir, juntar, seguirPdf } from './motores';
 import { GRAFICAS, SALE } from './motores/grafica';
 import { pararObrero, type Trabajo as Encargo } from './motores/comun';
+import { Ritmo } from './ritmo';
 import { ORDENES, SeguirPdf, type Orden } from './seguir-pdf';
 import { Recortar, type Corte } from './recortar';
 import { puente, type Avance, type Entrada, type Nueva, type Salida } from './puente';
@@ -176,18 +177,20 @@ function pintarFicha(f: Familia) {
 
 // ---- cola: de una en una, que cada conversión ya usa todo el aparato ----
 type Estado = 'cola' | 'marcha' | 'listo' | 'error' | 'cancelado';
-interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; tope: number; grafica: string; corte: Corte | null; medida: Medida | null; orden: Orden | null; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; e: HTMLElement }
+interface Trabajo { sueltos: Suelto[]; a: string; calidad: Calidad; tope: number; grafica: string; corte: Corte | null; medida: Medida | null; orden: Orden | null; juntas: boolean; estado: Estado; pct: number | null; salidas: Salida[]; error: string; ritmo: Ritmo; e: HTMLElement }
 const cola: Trabajo[] = [];
 let enMarcha: Trabajo | null = null;
+let tanda: Trabajo[] = [];   // lo que cuenta para la barra de tareas: desde que empieza hasta que no queda nada
 
 function encolar(sueltos: Suelto[], a: string, calidad: Calidad, tope: number, grafica: string, corte: Corte | null, medida: Medida | null, juntas: boolean, orden: Orden | null = null) {
   const e = crear('article', 'casilla');
   e.innerHTML = `<div class="trama" hidden><img alt=""></div><h3><span class="banda"></span></h3><p class="pct" hidden></p>
-    <p class="estado" role="status"><span class="banda"></span></p><div class="grupo"></div><i class="linea" style="width:0"></i>`;
-  const t: Trabajo = { sueltos, a, calidad, tope, grafica, corte, medida, orden, juntas, estado: 'cola', pct: null, salidas: [], error: '', e };
+    <p class="estado" role="status"><span class="banda"></span><span class="banda resta" aria-live="off"></span></p><div class="grupo"></div><i class="linea" style="width:0"></i>`;
+  const t: Trabajo = { sueltos, a, calidad, tope, grafica, corte, medida, orden, juntas, estado: 'cola', pct: null, salidas: [], error: '', ritmo: new Ritmo(), e };
   e.querySelector('h3 span')!.textContent = juntas ? `${sueltos.length} ${orden ? 'PDF en uno' : 'imágenes en un PDF'}` : sueltos[0].ent.nombre;
   $('trabajos').append(e);
   cola.push(t);
+  tanda.push(t);
   pintar(t);
   void seguir();
 }
@@ -195,9 +198,10 @@ async function seguir() {
   if (enMarcha) return;
   puente.trabajando?.(cola.length);
   const t = enMarcha = cola.shift() ?? null;
-  if (!t) return;
+  if (!t) return barra();
   t.estado = 'marcha';
   t.pct = null;
+  t.ritmo = new Ritmo();
   pintar(t);
   try {
     const ts: Encargo[] = t.sueltos.map(s => ({ ent: s.ent, de: s.de, a: t.a, calidad: t.calidad, tope: t.tope, grafica: t.grafica, corte: t.corte, medida: t.medida, orden: t.orden, oficina, avance: p => { if (enMarcha === t) { t.pct = p; avance(t); } } }));
@@ -232,6 +236,17 @@ function avance(t: Trabajo) {
   e.hidden = p === null;
   e.textContent = p === null ? '' : Math.floor(p) + '%';
   t.e.querySelector<HTMLElement>('.linea')!.style.width = (p ?? 0) + '%';
+  if (p !== null) t.ritmo.apuntar(p);
+  const resta = p === null ? '' : t.ritmo.queda(), r = t.e.querySelector('.resta')!;
+  if (r.textContent !== resta) r.textContent = resta;
+  barra();
+}
+/** El progreso de todo lo que hay, cada archivo según lo que pesa, en el icono de la barra de tareas */
+function barra() {
+  if (!enMarcha && !cola.length) { tanda = []; return puente.progreso?.(null); }
+  const van = tanda.filter(t => t.estado !== 'cancelado'), pesa = (t: Trabajo) => t.sueltos.reduce((s, x) => s + x.ent.bytes, 1);
+  const hecho = van.reduce((s, t) => s + pesa(t) * (t.estado === 'marcha' ? (t.pct ?? 0) / 100 : t.estado === 'cola' ? 0 : 1), 0);
+  puente.progreso?.(hecho / van.reduce((s, t) => s + pesa(t), 0));
 }
 let player = false;
 function pintar(t: Trabajo) {
@@ -251,7 +266,7 @@ function pintar(t: Trabajo) {
       boton('Carpeta', () => void fallar(puente.ensenar(t.salidas[0].id))), quitar);
     const trama = t.e.querySelector<HTMLElement>('.trama')!;
     void ponerFoto(trama.querySelector('img')!, t.salidas[0], t.a).then(ok => { trama.hidden = !ok; }, () => {});
-  } else g.replaceChildren(boton('Reintentar', () => { t.estado = 'cola'; cola.push(t); pintar(t); void seguir(); }), quitar);
+  } else g.replaceChildren(boton('Reintentar', () => { t.estado = 'cola'; cola.push(t); if (!tanda.includes(t)) tanda.push(t); pintar(t); void seguir(); }), quitar);
 }
 
 // ---- entrar archivos: botón, arrastrar, pegar o «Compartir» en Android ----

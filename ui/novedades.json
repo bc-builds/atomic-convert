@@ -1,5 +1,14 @@
 [
   {
+    "n": 7,
+    "pc": [
+      "Tiempo restante: en los vídeos y audios largos dice cuánto queda. Y el icono de la barra de tareas se va llenando."
+    ],
+    "movil": [
+      "Tiempo restante: en los vídeos y audios largos dice cuánto queda."
+    ]
+  },
+  {
     "n": 6,
     "pc": [
       "PDF: junta varios en el orden que quieras, saca o quita páginas, comprímelos y ponles o quítales la contraseña."
