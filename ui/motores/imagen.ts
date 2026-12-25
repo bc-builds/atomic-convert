@@ -1,14 +1,16 @@
-import { olfatear } from '../formatos';
-import { aTexto, encargar, type Trabajo } from './comun';
+import { olfatear, type Medida } from '../formatos';
+import { aTexto, encargar, type Sale, type Trabajo } from './comun';
 
 /** Un SVG lo dibuja el navegador, que lo entiende mejor que nadie */
-async function dibujarSvg(datos: Uint8Array): Promise<Uint8Array> {
+async function dibujarSvg(datos: Uint8Array, m: Medida | null): Promise<Uint8Array> {
   const doc = new DOMParser().parseFromString(aTexto(datos), 'image/svg+xml'), svg = doc.documentElement;
   if (doc.querySelector('parsererror') || svg.localName !== 'svg') throw Error('El SVG está dañado.');
   const caja = svg.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number), num = (n: string) => { const x = svg.getAttribute(n); return x && !x.endsWith('%') ? parseFloat(x) : 0; };
   let w = num('width') || caja?.[2] || 512, h = num('height') || caja?.[3] || 512;
   if (!caja) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  const k = Math.min(Math.max(1, 1024 / Math.max(w, h)), 1e9) * Math.min(1, 8192 / Math.max(w, h));   // los iconos pequeños salen grandes, que es vectorial
+  // los iconos pequeños salen grandes, que es vectorial. Y si se pide una medida, a esa
+  const quiere = m && m.que !== 'pct' ? m.n / (m.que === 'ancho' ? w : Math.max(w, h)) : Math.max(1, 1024 / Math.max(w, h));
+  const k = Math.min(quiere, 8192 / Math.max(w, h));
   w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
   svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h));
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' }));
@@ -26,10 +28,10 @@ export const lienzo = (c: HTMLCanvasElement, tipo: string, q?: number) => new Pr
   c.toBlob(async b => b ? ok(new Uint8Array(await b.arrayBuffer())) : mal(Error('No cabe en memoria.')), tipo, q));
 
 const SEGUROS = ['png', 'jpg', 'gif', 'webp', 'heic', 'avif', 'bmp', 'psd'];
-export async function imagen(datos: Uint8Array, de: string, t: Pick<Trabajo, 'a' | 'calidad'> & { tope?: number }): Promise<Uint8Array[]> {
-  if (de === 'svg') { datos = await dibujarSvg(datos); de = 'png'; }
+export async function imagen(datos: Uint8Array, de: string, t: Pick<Trabajo, 'a' | 'calidad' | 'medida'> & { tope?: number }): Promise<Sale> {
+  if (de === 'svg') { datos = await dibujarSvg(datos, t.medida); de = 'png'; }
   else if (SEGUROS.includes(de) || de === 'tiff') de = olfatear(datos) ?? de;
-  try { return await encargar({ que: 'imagen', datos, de, a: t.a, calidad: t.calidad, tope: t.tope ?? 0 }); } catch (e) {
+  try { return await encargar({ que: 'imagen', datos, de, a: t.a, calidad: t.calidad, tope: t.tope ?? 0, medida: t.medida }); } catch (e) {
     const m = (e as Error).message;
     if (m === 'Cancelado' || /^(La imagen|Es demasiado|No he conseguido)/.test(m)) throw e;
     throw Error(/memory|resource limit|cache/i.test(m) ? 'La imagen es demasiado grande.' : 'No he podido leer la imagen. Puede que esté dañada.');

@@ -68,12 +68,12 @@ async function convertir(nombres, a, calidad = 'media', mb = '', desde = '', has
 const nuevos = previos => readdirSync(salida, { recursive: true }).filter(x => !previos.has(x) && statSync(join(salida, x)).isFile()).map(x => join(salida, x));
 
 const malos = /^(roto|vacio|secreto|mudo|mentira|cmyk|portada)/;
-const muestras = readdirSync(M).filter(n => new RegExp(process.env.SOLO ?? '').test(n) && !malos.test(n) && n !== 'clip-movil.mp4' && statSync(join(M, n)).isFile());
+const muestras = readdirSync(M).filter(n => new RegExp(process.env.SOLO ?? '').test(n) && !malos.test(n) && !['clip-movil.mp4', 'girada.jpg'].includes(n) && statSync(join(M, n)).isFile());
 for (const n of muestras.filter((_, i) => i % partes === parte - 1)) {
   test(n, async t => {
     await soltar(n);
     if (!await p.locator('.ficha').count()) { t.diagnostic(await p.innerText('#aviso')); assert.ok(process.env.SIN_OFICINA, 'no ofrece nada'); return; }
-    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.filter(i => !/ligero|recortado/.test(i.nextSibling.textContent)).map(i => i.value));
+    const formatos = await p.locator('.ficha input[name=a]').evaluateAll(x => x.filter(i => !/ligero|recortado|pequeño/.test(i.nextSibling.textContent)).map(i => i.value));
     await pulsar('.ficha .quitar');
     for (const a of formatos) await t.test('→ ' + a, async () => {
       const previos = new Set(readdirSync(salida, { recursive: true }));
@@ -156,6 +156,47 @@ if (parte === 3) {
       await p.waitForFunction(q => { const m = document.querySelector('.recortar ' + q); return m.paused && m.currentTime >= 1.2; }, q, { timeout: 8000 });
       await p.click('text=Entero'); assert.equal(await p.innerText('.recortar summary'), 'Recortar');
     }
+  });
+}
+if (parte === 4) {
+  const mide = f => sh('identify', '-format', '%wx%h ', f).trim().split(' ');
+  const encoge = (ns, a, [que, n], espera, { q = 'alta', mb, ademas = () => {} } = {}) => test(`${ns} → ${a} con ${que} ${n}`, async () => {
+    const x = new Set(readdirSync(salida, { recursive: true })), antes = await p.locator('.casilla').count();
+    await soltar(...[ns].flat());
+    await pulsar(`.ficha input[name=a][value="${a}"]`); await pulsar(`.ficha input[name=medir][value=${que}]`);
+    await p.fill('.ficha input[name=cuanto]', String(n));
+    if (a !== 'png' && a !== 'pdf' && a !== 'gif') await pulsar(`.ficha input[name=calidad][value=${mb ? 'tope' : q}]`);
+    if (mb) await p.fill('.ficha input[name=tope]', mb);
+    await pulsar('.ficha .lleno');
+    for (let i = 0; i < (a === 'pdf' ? 1 : [ns].flat().length); i++) await p.locator('.casilla').nth(antes + i).getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
+    const f = nuevos(x).sort();
+    if (a !== 'pdf') assert.deepEqual(f.map(y => mide(y)[0]), [espera].flat());
+    await ademas(f, (await p.locator('.casilla .estado').last().textContent()).trim());
+  });
+  const pesa = n => statSync(join(M, n)).size;
+  execFileSync('convert', [join(M, 'foto.jpg'), '-resize', '300x200!', join(M, 'girada.jpg')]);
+  sh('python3', '-c', "import sys;b=open(sys.argv[1],'rb').read();e=b'Exif\\0\\0MM\\0*\\0\\0\\0\\x08\\0\\x01\\x01\\x12\\0\\x03\\0\\0\\0\\x01\\0\\x06\\0\\0\\0\\0\\0\\0';open(sys.argv[1],'wb').write(b[:2]+b'\\xff\\xe1'+(len(e)+2).to_bytes(2,'big')+e+b[2:])", join(M, 'girada.jpg'));
+  encoge('foto.jpg', 'jpg', ['ancho', 320], '320x214', { ademas: (f, e) => { assert.ok(statSync(f[0]).size < pesa('foto.jpg')); assert.match(e, /320\s×\s214$/); } });
+  encoge('foto.jpg', 'webp', ['pct', 50], '320x214'); encoge('foto.jpg', 'avif', ['pct', 25], '160x107'); encoge('foto.jpg', 'png', ['largo', 100], '100x67');
+  encoge('foto.jpg', 'jpg', ['ancho', 1920], '640x427', { ademas: (f, e) => { assert.ok(readFileSync(f[0]).equals(readFileSync(join(M, 'foto.jpg')))); assert.match(e, /ya medía 640\s×\s427, va tal cual$/); } });
+  encoge('foto.jpg', 'webp', ['ancho', 1920], '640x427');
+  encoge('foto.jpg', 'jpg', ['ancho', 500], '500x334', { mb: '0,03', ademas: f => assert.ok(statSync(f[0]).size <= 30000) });
+  encoge('girada.jpg', 'jpg', ['ancho', 100], '100x150', { ademas: f => assert.doesNotMatch(sh('identify', '-format', '%[orientation]', f[0]), /RightTop/) });   // de móvil: el ancho es el que se ve
+  encoge(['foto.jpg', 'girada.jpg'], 'jpg', ['largo', 150], ['150x100', '100x150']);
+  encoge('alfa.png', 'png', ['pct', 50], sh('identify', '-format', '%w %h', join(M, 'alfa.png')).split(' ').map(x => Math.round(x / 2)).join('x'), { ademas: f => assert.match(sh('identify', '-format', '%A', f[0]), /True|Blend/) });
+  encoge('dibujo.svg', 'png', ['ancho', 3000], '3000x1500');
+  encoge('anim.gif', 'gif', ['pct', 50], sh('identify', '-format', '%w %h', join(M, 'anim.gif[0]')).split(' ').map(x => Math.round(x / 2)).join('x'), { ademas: f => {
+    assert.equal(mide(f[0]).length, mide(join(M, 'anim.gif')).length); assert.ok(statSync(f[0]).size < pesa('anim.gif'), `${statSync(f[0]).size} de ${pesa('anim.gif')}`); } });
+  encoge(['foto.jpg', 'alfa.png'], 'pdf', ['ancho', 100], '', { ademas: f => { assert.equal(f.length, 1); assert.deepEqual(sh('pdfimages', '-list', f[0]).trim().split('\n').slice(2).map(l => l.trim().split(/\s+/)[3]), ['100', '100']); } });
+  test('tamaños imposibles', async () => {
+    await soltar('alfa.png'); await pulsar('.ficha input[name=a][value=png]'); await pulsar('.ficha .lleno');
+    assert.match(await p.innerText('#aviso'), /Elige en «Tamaño»/);
+    await pulsar('.ficha input[name=medir][value=pct]'); assert.equal(await p.inputValue('.ficha input[name=cuanto]'), '50');
+    await p.fill('.ficha input[name=cuanto]', '100'); await pulsar('.ficha .lleno');
+    assert.match(await p.innerText('#aviso'), /entre 1 y 99/);
+    await pulsar('.ficha input[name=medir][value=largo]'); assert.equal(await p.inputValue('.ficha input[name=cuanto]'), '1920');
+    if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'medir.png'), fullPage: true });
+    await pulsar('.ficha input[name=medir][value=ancho]'); await pulsar('.ficha input[name=a][value=pdf]'); assert.ok(await p.isVisible('.ficha input[name=cuanto]'));
   });
 }
 if (parte === 1) {

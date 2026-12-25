@@ -71,11 +71,13 @@ export function salidasComunes(exts: string[], oficina: boolean): Grupo[] {
   // en un lote mezclado vale convertir todo a uno de los formatos que ya hay
   const vale = (x: string) => !(unicas.length === 1 && x === unicas[0]) && todas.every(t => t.some(g => g.formatos.includes(x)));
   const f = familia(unicas[0])!, sale = (x: string) => todas[0].some(g => g.formatos.includes(x));
-  const propio = unicas.length === 1 && (conCalidad(unicas[0], f) || (exts.length === 1 && recortable(f) && sale(unicas[0]))) ? [{ titulo: MISMO, formatos: unicas }] : [];
+  const propio = unicas.length === 1 && (conCalidad(unicas[0], f) || ((f === 'imagen' || (exts.length === 1 && recortable(f))) && sale(unicas[0]))) ? [{ titulo: MISMO, formatos: unicas }] : [];
   return [...todas[0].map(g => ({ ...g, formatos: g.formatos.filter(vale) })).filter(g => g.formatos.length), ...propio];
 }
-/** Un mp4 que siga siendo mp4 pero no pase de tantos MB, o recortado */
+/** Un mp4 que siga siendo mp4 pero no pase de tantos MB, o recortado, o más pequeño */
 export const MISMO = 'Mismo formato';
+/** Encoger una imagen: a tantos píxeles de ancho, a tantos de lado largo o a un tanto por ciento. Nunca agranda */
+export interface Medida { que: 'ancho' | 'largo' | 'pct'; n: number }
 export const recortable = (f: Familia) => f === 'video' || f === 'audio';
 
 /** Formatos que pierden algo al guardar, donde elegir calidad cambia el resultado */

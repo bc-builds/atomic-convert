@@ -43,9 +43,12 @@ export async function convertir(t: Trabajo): Promise<Salida[]> {
   }
   const b = await leer(t);
   switch (f) {
-    case 'imagen':
-      if (t.a === 'pdf') return guardar([{ nombre: final, datos: pdfDeJpgs(await imagen(b, t.de, { a: 'jpg', calidad: 'alta' })) }], base);
-      return guardar(numerar(await imagen(b, t.de, t), base, t.a), base);
+    case 'imagen': {
+      if (t.a === 'pdf') return guardar([{ nombre: final, datos: pdfDeJpgs(await imagen(b, t.de, { a: 'jpg', calidad: 'alta', medida: t.medida })) }], base);
+      const r = await imagen(b, t.de, t), s = await guardar(numerar(r, base, t.a), base);
+      if (r.mide) s[0].con = r.igual ? `ya medía ${r.mide}, va tal cual` : r.mide;
+      return s;
+    }
     case 'documento':
       if (t.de === 'pdf' && ['jpg', 'png'].includes(t.a)) return paginas(b, t, base);
       return guardar([{ nombre: final, datos: await escribirDoc(await leerDoc(b, t.de), t.a, base, { original: t.de === 'html' ? aTexto(b) : undefined }) }], base);
@@ -84,7 +87,7 @@ async function paginas(b: Uint8Array, t: Trabajo, base: string): Promise<Salida[
 export async function juntar(ts: Trabajo[], nombre: string): Promise<Salida[]> {
   const jpgs: Uint8Array[] = [];
   for (const [i, t] of ts.entries()) {
-    jpgs.push(...await imagen(await leer(t), t.de, { a: 'jpg', calidad: 'alta' }));
+    jpgs.push(...await imagen(await leer(t), t.de, { a: 'jpg', calidad: 'alta', medida: t.medida }));
     ts[0].avance((i + 1) / ts.length * 100);
   }
   return guardar([{ nombre: nombre + '.pdf', datos: pdfDeJpgs(jpgs) }], nombre);

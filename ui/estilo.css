@@ -35,6 +35,7 @@ legend { padding: 0; font-size: 13px; margin-bottom: 8px; }
 .ficha .marca { font-size: 13px; margin: -6px 0 12px; }
 .mb { display: flex; align-items: center; gap: 10px; border: 1px solid var(--b); background: var(--n); padding-right: 12px; }
 .ficha .mb input { position: static; opacity: 1; cursor: text; width: 84px; height: auto; min-height: 0; padding: 6px 0 6px 12px; border: 0; }
+.mb i { font-style: normal; }
 .ficha .opciones .accion { padding: 7px 12px; margin: 0; }
 .recortar { margin: 0 0 16px; font-size: 13px; }
 .recortar summary { width: fit-content; min-height: 44px; padding: 11px 0; cursor: pointer; font-weight: 600; }

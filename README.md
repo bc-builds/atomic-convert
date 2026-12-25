@@ -19,6 +19,8 @@ Lo convertido va a `Descargas/Atomic Convert`. Nunca pisa un archivo que ya exis
 **Tamaño máximo:** en imágenes, vídeo y audio puedes pedir que no pase de tantos MB, también sin cambiar de formato («MP4 más ligero o recortado»).
 La app reparte la calidad y, si hace falta, encoge la imagen.
 
+**Tamaño de las fotos:** puedes encogerlas por ancho, por lado largo o por porcentaje, una o muchas a la vez y también sin cambiar de formato. Nunca las agranda: la que ya es más pequeña se queda con su tamaño.
+
 **Recortar:** en un vídeo o audio puedes quedarte solo con un trozo, también sin cambiar de formato. El corte es exacto, así que el vídeo se rehace.
 
 **Tarjeta gráfica (ordenador):** si hay una NVIDIA, Intel o AMD que funcione, sale una casilla para hacer con ella los MP4, MKV y MOV. Va más rápido y,

@@ -75,6 +75,17 @@ test('jpg más ligero', async () => {
   await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
   assert.ok(statSync(join(salida, 'foto.jpg')).size <= 30000);
 });
+test('foto a la mitad', async () => {
+  elegidos = ['foto.jpg'];
+  await p.click('#elegir');
+  await p.waitForSelector('.ficha .lleno');
+  await p.evaluate(() => { for (const v of ['[value=jpg]', '[name=medir][value=pct]']) document.querySelector('.ficha input' + v).click(); });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, 'movil-medir.png'), fullPage: true });
+  await p.locator('.ficha .lleno').evaluate(e => e.click());
+  await p.locator('.casilla').last().getByText('Quitar', { exact: true }).waitFor({ timeout: 40000 });
+  assert.match(execFileSync('identify', [join(salida, 'foto.jpg')], { encoding: 'utf8' }), /320x214/);
+});
 test('avisa de la versión nueva', async () => {
   assert.equal(await p.innerText('#novedad p'), 'Hay versión nueva: 9.9.9 (71,0 MB)');
   assert.equal(bajadas, 0);   // con datos no baja nada sin permiso

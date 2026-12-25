@@ -2,6 +2,15 @@
   {
     "n": 5,
     "pc": [
+      "Tamaño de las fotos: encógelas por ancho, por lado largo o por porcentaje, una o muchas a la vez. También sin cambiar de formato."
+    ],
+    "movil": [
+      "Tamaño de las fotos: encógelas por ancho, por lado largo o por porcentaje, una o muchas a la vez. También sin cambiar de formato."
+    ]
+  },
+  {
+    "n": 5,
+    "pc": [
       "Si tienes Atomic Player, los vídeos y los audios llevan un botón para abrirlos ahí."
     ],
     "movil": [

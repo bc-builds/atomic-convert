@@ -1,12 +1,13 @@
 import 'core-js/actual';   // los WebView de Android sin actualizar no traen lo más nuevo de JavaScript
 // Lo pesado (imágenes, comprimidos, fuentes) va en un hilo aparte para que la pantalla no se congele
-import { AlphaAction, ColorSpace, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickReadSettings, type IMagickImage } from '@imagemagick/magick-wasm';
+import { AlphaAction, ColorSpace, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickGeometry, MagickReadSettings, type IMagickImage } from '@imagemagick/magick-wasm';
 import SevenZip from '7z-wasm';
 import { unzlibSync, zlibSync } from 'fflate';
-import type { Calidad } from './formatos';
+import type { Sale } from './motores/comun';
+import type { Calidad, Medida } from './formatos';
 
 export type Encargo =
-  | { que: 'imagen'; datos: Uint8Array; de: string; a: string; calidad: Calidad; tope: number }
+  | { que: 'imagen'; datos: Uint8Array; de: string; a: string; calidad: Calidad; tope: number; medida: Medida | null }
   | { que: 'comprimido'; datos: Uint8Array; de: string; a: string }
   | { que: 'fuente'; datos: Uint8Array; de: string; a: string };
 
@@ -17,7 +18,7 @@ const CALIDAD: Record<string, Record<Calidad, number>> = {
 const formato = (e: string) => (({ jpg: 'JPEG', tiff: 'TIFF' })[e] ?? e.toUpperCase()) as MagickFormat;
 
 let magick: Promise<void> | null = null;
-async function imagen(e: Extract<Encargo, { que: 'imagen' }>, wasm: Uint8Array): Promise<Uint8Array[]> {
+async function imagen(e: Extract<Encargo, { que: 'imagen' }>, wasm: Uint8Array): Promise<Sale> {
   await (magick ??= initializeImageMagick(wasm));
   const leer = new MagickReadSettings({ format: formato(e.de) });
   return ImageMagick.readCollection(e.datos, leer, col => {
@@ -27,10 +28,21 @@ async function imagen(e: Extract<Encargo, { que: 'imagen' }>, wasm: Uint8Array):
     let cuadros: IMagickImage[] = [...col];
     if (e.de === 'ico') cuadros = [cuadros.reduce((m, x) => x.width > m.width ? x : m)];
     else if (e.de !== 'tiff' && !animada) cuadros = [cuadros[0]];   // el tiff puede ser un escaneo de varias páginas
+    const encogidos = cuadros.filter(c => { c.autoOrient(); return encoger(c, e.medida); }).length, extra = e.medida ? { mide: `${cuadros[0].width}\u00a0×\u00a0${cuadros[0].height}` } : {};
+    if (e.medida && !encogidos && e.de === e.a && e.calidad === 'alta' && (!e.tope || e.datos.length <= e.tope)) return Object.assign([e.datos], extra, { igual: true });   // rehacerla solo la estropearía
     for (const c of cuadros) preparar(c, e);
-    if (animada) return [ajustar(e, cuadros, () => col.write(formato(e.a), d => d.slice()))];
-    return cuadros.map(c => ajustar(e, [c], () => c.write(formato(e.a), d => d.slice())));
+    if (animada && e.a === 'gif') col.optimizePlus();
+    if (animada) return Object.assign([ajustar(e, cuadros, () => col.write(formato(e.a), d => d.slice()))], extra);
+    return Object.assign(cuadros.map(c => ajustar(e, [c], () => c.write(formato(e.a), d => d.slice()))), extra);
   });
+}
+function encoger(c: IMagickImage, m: Medida | null): boolean {
+  const { width: w, height: h } = c, k = !m ? 1 : m.que === 'pct' ? m.n / 100 : m.n / (m.que === 'ancho' ? w : Math.max(w, h));
+  if (k >= 1) return false;
+  const g = new MagickGeometry(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+  g.ignoreAspectRatio = true;   // las cuentas ya están hechas: que no baile un píxel
+  c.resize(g);
+  return true;
 }
 /** La mejor calidad que no pase del tope. Si ni bajándola cabe, encoge la imagen */
 function ajustar(e: { a: string; tope: number }, cuadros: IMagickImage[], escribir: () => Uint8Array): Uint8Array {
@@ -53,7 +65,6 @@ function ajustar(e: { a: string; tope: number }, cuadros: IMagickImage[], escrib
   return mejor;
 }
 function preparar(c: IMagickImage, e: { a: string; calidad: Calidad }) {
-  c.autoOrient();
   if (c.colorSpace === ColorSpace.CMYK) c.colorSpace = ColorSpace.sRGB;
   if (['jpg', 'bmp'].includes(e.a) && c.hasAlpha) {   // sin transparencia: sobre blanco, no sobre negro
     c.backgroundColor = new MagickColor('#ffffff');
@@ -145,8 +156,8 @@ function deWoff(s: Uint8Array): Uint8Array {
 self.onmessage = async (ev: MessageEvent<{ e: Encargo; wasm: Uint8Array }>) => {
   const { e, wasm } = ev.data;
   try {
-    const r = await (e.que === 'imagen' ? imagen(e, wasm) : e.que === 'comprimido' ? comprimido(e, wasm) : fuente(e));
-    (self as unknown as Worker).postMessage({ r }, r.map(x => x.buffer as ArrayBuffer));
+    const r: Sale = await (e.que === 'imagen' ? imagen(e, wasm) : e.que === 'comprimido' ? comprimido(e, wasm) : fuente(e));
+    (self as unknown as Worker).postMessage({ r: [...r], mide: r.mide, igual: r.igual }, r.map(x => x.buffer as ArrayBuffer));
   } catch (x) {
     console.error(x);
     self.postMessage({ error: x instanceof Error ? x.message : String(x) });
