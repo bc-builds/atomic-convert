@@ -1,5 +1,11 @@
 [
   {
+    "n": 9,
+    "mac": [
+      "Ahora también funciona en macOS 12."
+    ]
+  },
+  {
     "n": 8,
     "mac": [
       "Ya está en Mac: con chip M1 o más nuevo, o con Intel. Se actualiza sola, como en Windows."

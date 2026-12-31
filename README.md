@@ -33,8 +33,8 @@ a igual tamaño, se ve algo peor. Si no puede con un vídeo, se repite con el pr
 
 **Clic derecho en Windows:** elige uno o varios archivos en el Explorador y pulsa «Convertir con Atomic Convert». En Windows 11 está en «Mostrar más opciones».
 
-**En Mac** (macOS 13 o más nuevo): descarga el `.dmg` de Releases, `Apple-Silicon` si tiene chip M1 o más nuevo e `Intel` si es de los de antes. Ábrelo y arrastra la app a Aplicaciones.
-No está firmada con una cuenta de Apple, así que la primera vez macOS la frena: Ajustes del Sistema, Privacidad y seguridad, **Abrir igualmente**. Los archivos también entran con «Abrir con» o soltándolos sobre el icono.
+**En Mac** (macOS 12 o más nuevo): descarga el `.dmg` de Releases, `Apple-Silicon` si tiene chip M1 o más nuevo e `Intel` si es de los de antes. Ábrelo y arrastra la app a Aplicaciones.
+No está firmada con una cuenta de Apple, así que la primera vez macOS la frena: Ajustes del Sistema, Privacidad y seguridad, **Abrir igualmente** (en macOS 12: Preferencias del Sistema, Seguridad y privacidad, General). Los archivos también entran con «Abrir con» o soltándolos sobre el icono.
 
 **Con LibreOffice instalado** (solo ordenador) se abren también doc, rtf, ppt, pptx y odp, y los documentos de oficina salen a PDF calcados al original.
 
@@ -72,7 +72,7 @@ La de Windows busca al abrirse y cada 6 horas, baja la versión nueva por detrá
 salvo con una conversión a medias o Windows apagándose. Si una versión falla dos veces, deja de insistir. Lo apunta todo en `%APPDATA%\Atomic Convert\actualizar.log`. La de Android la baja con wifi (con datos pregunta antes) y se instala con un toque;
 la primera vez hay que darle permiso para instalar apps. Todas, solo si el repositorio es público.
 
-La de Mac hace lo mismo que la de Windows, pero la cambia `mac/instalar.sh`: lo que trae Electron para eso pide firmar con una cuenta de Apple. Solo se actualiza si está en Aplicaciones. Su registro, en `~/Library/Application Support/Atomic Convert/actualizar.log`.
+La de Mac hace lo mismo que la de Windows, pero la cambia `mac/instalar.sh`: lo que trae Electron para eso pide firmar con una cuenta de Apple. Solo se actualiza si está en Aplicaciones. Va con Electron 43 (en `mac/montar.mjs`), el último que funciona en macOS 12. Su registro, en `~/Library/Application Support/Atomic Convert/actualizar.log`.
 
 Para contar lo que trae una versión, añade arriba en `ui/novedades.json` una entrada con el `n` siguiente (`pc`, `movil` o las dos; `mac` solo sale en Releases). Sale en el aviso
 de versión nueva, una vez tras actualizar y en Releases. Sin entrada nueva, no sale nada.

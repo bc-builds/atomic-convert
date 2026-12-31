@@ -44,6 +44,11 @@ async function instalar() {
   orden('ditto', DISCO + '/Atomic Convert.app', APP);
   orden('hdiutil', 'detach', DISCO, '-force');
   orden('codesign', '--verify', '--deep', '--strict', APP);
+  // aquí no hay un macOS 12, pero sí se puede mirar qué pide cada pieza
+  const pide = [orden('defaults', 'read', APP + '/Contents/Info', 'LSMinimumSystemVersion').trim(), ...[EXE, APP + '/Contents/Resources/ffmpeg', APP + '/Contents/Frameworks/Electron Framework.framework/Electron Framework']
+    .map(f => /(?:minos|version) (\d+[.\d]*)/.exec(orden('vtool', '-show-build', f))[1])];
+  console.log('bien: pide macOS', pide.join(', '));
+  assert.ok(pide.every(v => parseInt(v) <= 12), 'no vale para macOS 12');
   const M = mkdtempSync(join(tmpdir(), 'abrir ')), titulos = () => dentro("[...document.querySelectorAll('.ficha h2')].map(x => x.textContent).join()");
   for (const n of ['año.png', 'otra.png']) orden(APP + '/Contents/Resources/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240', '-frames:v', '1', join(M, n));
   orden('open', APP, '--args', '--remote-debugging-port=9333');
