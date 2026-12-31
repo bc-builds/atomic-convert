@@ -187,7 +187,7 @@ ipcMain.handle('pedir', async (ev, que: string, ...datos: unknown[]) => {
     console.error(que, e);
     const c = (e as NodeJS.ErrnoException).code;
     return { error: c === 'ENOSPC' ? 'No queda sitio en el disco.' : c === 'ENOENT' ? 'El archivo ya no está donde estaba.'
-      : ['EACCES', 'EPERM', 'EBUSY'].includes(c ?? '') ? mac ? 'macOS no me deja tocar ese archivo o esa carpeta. Dale permiso en Ajustes del Sistema, Privacidad y seguridad, Archivos y carpetas.' : 'Windows no me deja tocar ese archivo o esa carpeta.' : 'Algo ha fallado.' };
+      : ['EACCES', 'EPERM', 'EBUSY'].includes(c ?? '') ? mac ? 'macOS no me deja tocar ese archivo o esa carpeta. Dale permiso en los ajustes de privacidad del Mac, en Archivos y carpetas.' : 'Windows no me deja tocar ese archivo o esa carpeta.' : 'Algo ha fallado.' };
   }
 });
 
