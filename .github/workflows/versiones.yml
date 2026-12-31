@@ -118,6 +118,7 @@ jobs:
 
   mac:
     strategy:
+      fail-fast: false
       matrix:
         maquina: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.maquina }}
@@ -137,9 +138,9 @@ jobs:
       - name: Actualizarse, y con versiones que fallan
         timeout-minutes: 12
         run: node test/mac.mjs actualizar salida/*.dmg
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with: { name: "capturas-${{ matrix.maquina }}", path: capturas, retention-days: 3 }
+      - name: Capturas, en el registro (solo en pruebas)
+        if: always() && github.ref != 'refs/heads/main'
+        run: for f in capturas/*.png; do sips -Z 1100 -s format jpeg -s formatOptions 60 "$f" --out foto.jpg > /dev/null; echo "FOTO $(basename "$f" .png) $(base64 -i foto.jpg | tr -d '\n')"; done
       - uses: actions/upload-artifact@v6
         with: { name: "${{ matrix.maquina }}", path: salida/*.dmg, if-no-files-found: error, retention-days: 3 }
 
@@ -152,7 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
-        with: { path: listo, merge-multiple: true, pattern: "[!c]*" }
+        with: { path: listo, merge-multiple: true }
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |

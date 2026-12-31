@@ -19,6 +19,16 @@ const veces = t => registro().split(t).length - 1;
 const nodo = () => existsSync(APP) ? statSync(APP).ino : 0;
 const abiertas = () => spawnSync('pgrep', ['-xf', EXE], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).length;
 const salir = () => orden('osascript', '-e', 'tell application "Atomic Convert" to quit');
+/** Mira algo dentro de la app abierta como la abres tú: Playwright la lanza de otra forma y macOS no le pasa los archivos */
+async function dentro(codigo) {
+  const p = (await fetch('http://127.0.0.1:9333/json').then(r => r.json()).catch(() => [])).find(x => x.type === 'page');
+  if (!p) return;
+  const ws = new WebSocket(p.webSocketDebuggerUrl);
+  await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = mal; });
+  const r = await new Promise(ok => { ws.onmessage = m => ok(JSON.parse(m.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: codigo } })); });
+  ws.close();
+  return r.result?.result?.value;
+}
 async function esperar(texto, segundos, mirar) {
   for (const fin = Date.now() + segundos * 1000; Date.now() < fin; await dormir(500)) if (await mirar()) return console.log('bien:', texto);
   foto('fallo');
@@ -34,24 +44,22 @@ async function instalar() {
   orden('ditto', DISCO + '/Atomic Convert.app', APP);
   orden('hdiutil', 'detach', DISCO, '-force');
   orden('codesign', '--verify', '--deep', '--strict', APP);
-  orden('open', APP);
-  await esperar('se abre', 60, () => abiertas() === 1 && veces('--- Abierta la') === 1);
-  await dormir(5000);
-  foto('2-ventana');
-  const antes = mkdtempSync(join(tmpdir(), 'abrir '));
-  orden(APP + '/Contents/Resources/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240', '-frames:v', '1', join(antes, 'año.png'));
-  orden('open', '-a', APP, join(antes, 'año.png'));   // «Abrir con», con la app abierta
+  const M = mkdtempSync(join(tmpdir(), 'abrir ')), titulos = () => dentro("[...document.querySelectorAll('.ficha h2')].map(x => x.textContent).join()");
+  for (const n of ['año.png', 'otra.png']) orden(APP + '/Contents/Resources/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240', '-frames:v', '1', join(M, n));
+  orden('open', APP, '--args', '--remote-debugging-port=9333');
+  await esperar('se abre', 60, () => abiertas() === 1 && veces('--- Abierta la') === 1 && dentro('document.title'));
   await dormir(4000);
+  foto('2-ventana');
+  orden('open', '-a', APP, join(M, 'año.png'));
+  await esperar('«Abrir con», con la app abierta', 20, async () => (await titulos())?.includes('año.png'));
   foto('3-abrir-con');
+  assert.equal(abiertas(), 1);
   salir();
   await esperar('se cierra con Salir', 20, () => !abiertas());
-
-  // y con la app cerrada: el archivo llega por fuera, así que se mira por dentro
-  const app = await _electron.launch({ executablePath: EXE }), p = await app.firstWindow();
-  orden('open', '-a', APP, join(antes, 'año.png'));
-  await p.locator('.ficha h2', { hasText: 'año.png' }).waitFor({ timeout: 20000 });
-  console.log('bien: «Abrir con»');
-  await app.close();
+  orden('open', '-a', APP, join(M, 'otra.png'), '--args', '--remote-debugging-port=9333');
+  await esperar('«Abrir con», con la app cerrada', 60, async () => (await titulos())?.includes('otra.png'));
+  salir();
+  await esperar('se cierra', 20, () => !abiertas());
 }
 
 async function actualizar() {
