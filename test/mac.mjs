@@ -17,7 +17,7 @@ const foto = n => { mkdirSync('capturas', { recursive: true }); spawnSync('scree
 const registro = () => existsSync(LOG) ? readFileSync(LOG, 'utf8') : '';
 const veces = t => registro().split(t).length - 1;
 const nodo = () => existsSync(APP) ? statSync(APP).ino : 0;
-const abiertas = () => spawnSync('pgrep', ['-xf', EXE], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).length;
+const abiertas = () => spawnSync('pgrep', ['-f', `^${EXE}( |$)`], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).length;
 const salir = () => orden('osascript', '-e', 'tell application "Atomic Convert" to quit');
 /** Mira algo dentro de la app abierta como la abres tú: Playwright la lanza de otra forma y macOS no le pasa los archivos */
 async function dentro(codigo) {
