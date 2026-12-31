@@ -1,5 +1,11 @@
 [
   {
+    "n": 8,
+    "mac": [
+      "Ya está en Mac: con chip M1 o más nuevo, o con Intel. Se actualiza sola, como en Windows."
+    ]
+  },
+  {
     "n": 7,
     "pc": [
       "Tiempo restante: en los vídeos y audios largos dice cuánto queda. Y el icono de la barra de tareas se va llenando."

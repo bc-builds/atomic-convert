@@ -1,4 +1,4 @@
-// Abre la app ya instalada (APP) y convierte unas cuantas cosas. Lo lanza GitHub Actions en Windows; en Linux vale con APP=electron ARGUMENTOS=.
+// Abre la app ya instalada (APP) y convierte unas cuantas cosas. Lo lanza GitHub Actions en Windows y en Mac; en Linux vale con APP=electron ARGUMENTOS=.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 import { _electron } from 'playwright-core';
 
 const M = mkdtempSync(join(tmpdir(), 'ñu muestras ')), salida = mkdtempSync(join(tmpdir(), 'salida ')), datos = mkdtempSync(join(tmpdir(), 'datos '));
-const ff = process.platform === 'win32' ? join(dirname(process.env.APP), 'resources', 'ffmpeg.exe') : 'ffmpeg';
+const ff = { win32: join(dirname(process.env.APP), 'resources', 'ffmpeg.exe'), darwin: join(dirname(process.env.APP), '../Resources/ffmpeg') }[process.platform] ?? 'ffmpeg';
 const video = ['-f', 'lavfi', '-i', 'testsrc2=s=320x240:d=2', '-f', 'lavfi', '-i', 'sine=440:d=2'];
 execFileSync(ff, ['-v', 'error', ...video, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(M, 'clip año.mp4')]);
 execFileSync(ff, ['-v', 'error', ...video.slice(0, 4), '-frames:v', '1', join(M, 'foto.png')]);

@@ -116,8 +116,35 @@ jobs:
         if: steps.firma.outputs.lista == 'si'
         with: { name: android, path: apk/*.apk, if-no-files-found: error, retention-days: 3 }
 
+  mac:
+    strategy:
+      matrix:
+        maquina: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+      - run: npm run dist:mac
+      - name: Instalarlo como lo harías tú
+        run: node test/mac.mjs instalar salida/*.dmg
+      - name: Abrirlo y convertir
+        run: node test/windows.mjs
+        env: { APP: /Applications/Atomic Convert.app/Contents/MacOS/Atomic Convert }
+      - name: Actualizarse, y con versiones que fallan
+        timeout-minutes: 12
+        run: node test/mac.mjs actualizar salida/*.dmg
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: "capturas-${{ matrix.maquina }}", path: capturas, retention-days: 3 }
+      - uses: actions/upload-artifact@v6
+        with: { name: "${{ matrix.maquina }}", path: salida/*.dmg, if-no-files-found: error, retention-days: 3 }
+
   publicar:
-    needs: [windows, android]
+    needs: [windows, android, mac]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -125,7 +152,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
-        with: { path: listo, merge-multiple: true }
+        with: { path: listo, merge-multiple: true, pattern: "[!c]*" }
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |

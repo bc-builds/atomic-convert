@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { _electron } from 'playwright-core';
 
 const M = mkdtempSync(join(tmpdir(), 'medias '));
-execFileSync(join(dirname(process.env.APP), 'resources', 'ffmpeg.exe'), ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:d=60', '-c:v', 'libx264', '-preset', 'ultrafast', join(M, 'largo.mp4')]);
+const win = process.platform === 'win32';
+execFileSync(join(dirname(process.env.APP), win ? 'resources/ffmpeg.exe' : '../Resources/ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:d=60', '-c:v', 'libx264', '-preset', 'ultrafast', join(M, 'largo.mp4')]);
 const app = await _electron.launch({ executablePath: process.env.APP, env: { ...process.env, ATOMIC_CONVERT_CARPETA: M } }), p = await app.firstWindow();
 await p.waitForSelector('#novedad:not([hidden])', { timeout: 90000 });
 console.log(await p.innerText('#novedad p'), '/', await p.innerText('#novedad button'));
@@ -18,5 +19,5 @@ await p.click('#novedad button');
 await p.locator('#aviso', { hasText: 'Espera a que acabe' }).waitFor();
 const proceso = app.process();
 const cerrada = await Promise.race([app.close().then(() => true), new Promise(r => setTimeout(r, 20000, false))]);
-if (!cerrada) { execFileSync('taskkill', ['/PID', String(proceso.pid), '/T', '/F']); console.log('MAL: no se cierra con una conversión a medias'); process.exit(1); }
+if (!cerrada) { win ? execFileSync('taskkill', ['/PID', String(proceso.pid), '/T', '/F']) : proceso.kill('SIGKILL'); console.log('MAL: no se cierra con una conversión a medias'); process.exit(1); }
 

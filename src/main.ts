@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerMonitor, protocol, session, shell } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { abrirEnPlayer, hayPlayer } from './player';
 import { buscar, instalar, instalarAlCerrar, novedad, vigilar, yaUsada } from './actualizar';
 
 const UI = join(__dirname, 'ui');
-const win = process.platform === 'win32';
+const win = process.platform === 'win32', mac = process.platform === 'darwin';
 let ventana: BrowserWindow | null = null;
 let proceso: ChildProcess | null = null;
 const cancelados = new WeakSet<ChildProcess>();
@@ -21,20 +21,22 @@ app.commandLine.appendSwitch('disable-component-update');   // Chromium no baja 
 app.setAppUserModelId('app.atomicconvert');
 if (process.env.ATOMIC_CONVERT_DATOS) app.setPath('userData', process.env.ATOMIC_CONVERT_DATOS);
 const usada = yaUsada();
-let quedan = 0, apagando = false;   // conversiones a medias, y Windows cerrándose
+let quedan = 0, apagando = false;   // conversiones a medias, y el ordenador apagándose
 
 // Con el clic derecho Windows abre la app una vez por archivo: las de más le pasan el suyo a la primera y se cierran
 const esArchivo = (r: string) => { try { return isAbsolute(r) && statSync(r).isFile(); } catch { return false; } };
 const llegados = process.argv.slice(1).filter(esArchivo);
 if (!app.requestSingleInstanceLock({ llegados })) app.exit();
 let avisar: NodeJS.Timeout | undefined;
-app.on('second-instance', (_e, _args, _dir, d) => {
-  llegados.push(...(d as { llegados?: string[] } | null)?.llegados ?? []);
+function llegan(r: string[]) {
+  llegados.push(...r);
   clearTimeout(avisar);
   avisar = setTimeout(() => ventana?.webContents.send('llegan'), 200);   // llegan en ráfaga: mejor todos juntos
   if (ventana?.isMinimized()) ventana.restore();
   ventana?.focus();
-});
+}
+app.on('second-instance', (_e, _args, _dir, d) => llegan((d as { llegados?: string[] } | null)?.llegados ?? []));
+app.on('open-file', (e, r) => { e.preventDefault(); if (esArchivo(r)) llegan([r]); });   // Mac: «Abrir con» y soltar sobre el icono
 
 /** Un fallo que se le cuenta tal cual a quien usa la app */
 class Aviso extends Error {}
@@ -47,7 +49,7 @@ function carpeta(): string {
 }
 const temporal = () => join(app.getPath('temp'), 'atomic-convert-' + process.pid);
 
-const ffmpeg = () => win ? join(app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'bin', 'win32'), 'ffmpeg.exe') : 'ffmpeg';
+const ffmpeg = () => win || mac ? join(app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'bin', process.platform), win ? 'ffmpeg.exe' : 'ffmpeg') : 'ffmpeg';
 function libreoffice(): string | null {
   const sitios = win ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map(p => join(p!, 'LibreOffice', 'program', 'soffice.exe'))
     : ['/Applications/LibreOffice.app/Contents/MacOS/soffice', '/usr/bin/soffice', '/usr/bin/libreoffice', '/snap/bin/libreoffice'];
@@ -185,7 +187,7 @@ ipcMain.handle('pedir', async (ev, que: string, ...datos: unknown[]) => {
     console.error(que, e);
     const c = (e as NodeJS.ErrnoException).code;
     return { error: c === 'ENOSPC' ? 'No queda sitio en el disco.' : c === 'ENOENT' ? 'El archivo ya no está donde estaba.'
-      : ['EACCES', 'EPERM', 'EBUSY'].includes(c ?? '') ? 'Windows no me deja tocar ese archivo o esa carpeta.' : 'Algo ha fallado.' };
+      : ['EACCES', 'EPERM', 'EBUSY'].includes(c ?? '') ? mac ? 'macOS no me deja tocar ese archivo o esa carpeta. Dale permiso en Ajustes del Sistema, Privacidad y seguridad, Archivos y carpetas.' : 'Windows no me deja tocar ese archivo o esa carpeta.' : 'Algo ha fallado.' };
   }
 });
 
@@ -199,6 +201,15 @@ async function servir(pet: Request): Promise<Response> {
     'Content-Type': 'application/octet-stream', ...(m ? { 'Content-Range': `bytes ${start}-${end}/${bytes}` } : {}) } });
 }
 
+// Solo en Mac: sin menú no van ni Cmd+Q ni copiar y pegar
+const MENU: Electron.MenuItemConstructorOptions[] = [
+  { role: 'appMenu', submenu: [{ role: 'about', label: 'Acerca de Atomic Convert' }, { type: 'separator' }, { role: 'hide', label: 'Ocultar Atomic Convert' }, { role: 'hideOthers', label: 'Ocultar otros' },
+    { role: 'unhide', label: 'Mostrar todo' }, { type: 'separator' }, { role: 'quit', label: 'Salir de Atomic Convert' }] },
+  { role: 'editMenu', label: 'Edición', submenu: [{ role: 'undo', label: 'Deshacer' }, { role: 'redo', label: 'Rehacer' }, { type: 'separator' }, { role: 'cut', label: 'Cortar' }, { role: 'copy', label: 'Copiar' },
+    { role: 'paste', label: 'Pegar' }, { role: 'selectAll', label: 'Seleccionar todo' }] },
+  { role: 'windowMenu', label: 'Ventana', submenu: [{ role: 'minimize', label: 'Minimizar' }, { role: 'close', label: 'Cerrar' }] },
+];
+
 app.whenReady().then(() => {
   mkdirSync(temporal(), { recursive: true });
   protocol.handle('app', pet => {
@@ -210,7 +221,7 @@ app.whenReady().then(() => {
   session.fromPartition('imprimir').webRequest.onBeforeRequest((d, sigue) =>
     sigue({ cancel: !(d.url.startsWith('data:') || (d.resourceType === 'mainFrame' && d.url.startsWith(pathToFileURL(temporal()).href))) }));
 
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+  Menu.setApplicationMenu(mac ? Menu.buildFromTemplate(MENU) : null);
   ventana = new BrowserWindow({ width: 1240, height: 860, minWidth: 420, minHeight: 560, backgroundColor: '#000000', title: 'Atomic Convert',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ededed', height: 32 },
     icon: join(UI, 'icono.png'), webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
@@ -219,11 +230,12 @@ app.whenReady().then(() => {
   void ventana.loadURL('app://ui/index.html');
   ventana.on('closed', () => { ventana = null; app.quit(); });
   for (const e of ['query-session-end', 'session-end'] as const) ventana.on(e as 'session-end', () => { apagando = true; });
+  if (mac) powerMonitor.on('shutdown', () => { apagando = true; });
   vigilar(() => ventana?.webContents.send('version'));
 });
 app.on('quit', () => {
   proceso?.kill('SIGKILL');
   // Windows tarda un poco en soltar lo que tenía abierto ffmpeg; un error aquí dejaría la app sin cerrar
   try { rmSync(temporal(), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (e) { console.error(e); }
-  instalarAlCerrar(apagando ? 'Windows se está apagando' : quedan ? 'había una conversión a medias' : '');
+  instalarAlCerrar(apagando ? 'el ordenador se está apagando' : quedan ? 'había una conversión a medias' : '');
 });

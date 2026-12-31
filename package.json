@@ -13,7 +13,8 @@
     "start": "node traer-ffmpeg.mjs && node montar.mjs && electron .",
     "tipos": "tsc --noEmit",
     "test": "node montar.mjs && node --test --test-concurrency=1 test/recorrido.test.mjs test/movil.test.mjs",
-    "dist": "node traer-ffmpeg.mjs win32 && node montar.mjs && electron-builder --win --x64"
+    "dist": "node traer-ffmpeg.mjs win32 && node montar.mjs && electron-builder --win --x64",
+    "dist:mac": "node mac/montar.mjs"
   },
   "devDependencies": {
     "@e965/xlsx": "^0.20.3",
@@ -74,6 +75,58 @@
       "artifactName": "Atomic-Convert-Instalador-${version}.exe",
       "include": "dist/menu.nsh",
       "packElevateHelper": false
+    },
+    "mac": {
+      "icon": "mac/arte/icono.png",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "extraResources": [
+        {
+          "from": "bin/darwin/ffmpeg",
+          "to": "ffmpeg"
+        },
+        {
+          "from": "mac/instalar.sh",
+          "to": "instalar.sh"
+        }
+      ],
+      "extendInfo": {
+        "NSDownloadsFolderUsageDescription": "Ahí se guarda lo que conviertes.",
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Archivo",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.data"
+            ]
+          }
+        ]
+      }
+    },
+    "dmg": {
+      "title": "Atomic Convert",
+      "background": "mac/arte/fondo.png",
+      "iconSize": 112,
+      "iconTextSize": 12,
+      "window": {
+        "width": 720,
+        "height": 460
+      },
+      "contents": [
+        {
+          "x": 190,
+          "y": 290
+        },
+        {
+          "x": 530,
+          "y": 290,
+          "type": "link",
+          "path": "/Applications",
+          "name": "Aplicaciones"
+        }
+      ],
+      "writeUpdateInfo": false
     },
     "releaseInfo": {
       "releaseNotesFile": "ui/novedades.json"

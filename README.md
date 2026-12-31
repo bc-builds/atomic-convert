@@ -3,7 +3,7 @@
 # Atomic Convert
 
 Convierte archivos de un formato a otro, uno o muchos a la vez, en tu propio aparato: no se sube nada a ningún sitio.
-Solo ofrece conversiones con sentido. La misma interfaz sirve para el **ordenador** (Electron) y para **Android** (APK en `android/`).
+Solo ofrece conversiones con sentido. La misma interfaz sirve para el **ordenador** (Windows y Mac, con Electron) y para **Android** (APK en `android/`).
 
 | Tipo | Entra | Sale |
 |---|---|---|
@@ -33,6 +33,9 @@ a igual tamaño, se ve algo peor. Si no puede con un vídeo, se repite con el pr
 
 **Clic derecho en Windows:** elige uno o varios archivos en el Explorador y pulsa «Convertir con Atomic Convert». En Windows 11 está en «Mostrar más opciones».
 
+**En Mac** (macOS 13 o más nuevo): descarga el `.dmg` de Releases, `Apple-Silicon` si tiene chip M1 o más nuevo e `Intel` si es de los de antes. Ábrelo y arrastra la app a Aplicaciones.
+No está firmada con una cuenta de Apple, así que la primera vez macOS la frena: Ajustes del Sistema, Privacidad y seguridad, **Abrir igualmente**. Los archivos también entran con «Abrir con» o soltándolos sobre el icono.
+
 **Con LibreOffice instalado** (solo ordenador) se abren también doc, rtf, ppt, pptx y odp, y los documentos de oficina salen a PDF calcados al original.
 
 ## Límites
@@ -43,12 +46,12 @@ a igual tamaño, se ve algo peor. Si no puede con un vídeo, se repite con el pr
 
 ## Ordenador
 
-Necesitas Node.js 22 o más nuevo. En Mac y Linux, también ffmpeg.
+Necesitas Node.js 22 o más nuevo. En Linux, también ffmpeg.
 
     npm install
     npm start
 
-`npm run dist` hace el instalador de Windows en `salida/`.
+`npm run dist` hace el instalador de Windows en `salida/`, y `npm run dist:mac`, en un Mac, el `.dmg` para su procesador.
 
 ## Android
 
@@ -61,15 +64,17 @@ Para firmar siempre con la misma clave, crea `android/firma.properties` con `arc
 
 ## Versiones automáticas
 
-Con cada cambio en `main`, GitHub Actions (`.github/workflows/versiones.yml`) compila las dos apps, las prueba (la de Windows instalada
+Con cada cambio en `main`, GitHub Actions (`.github/workflows/versiones.yml`) compila las apps, las prueba (las de Windows y Mac instaladas
 de verdad, la de Android en un emulador) y publica una versión en **Releases**. Si algo falla, no publica.
 El APK solo se publica si existe el secreto `FIRMA`: el zip con `firma.properties` y el `.jks`, en base64, igual que en Atomic Download.
 
 La de Windows busca al abrirse y cada 6 horas, baja la versión nueva por detrás, comprueba que su SHA-256 es el de GitHub y la instala al cerrarla,
 salvo con una conversión a medias o Windows apagándose. Si una versión falla dos veces, deja de insistir. Lo apunta todo en `%APPDATA%\Atomic Convert\actualizar.log`. La de Android la baja con wifi (con datos pregunta antes) y se instala con un toque;
-la primera vez hay que darle permiso para instalar apps. Las dos solo si el repositorio es público.
+la primera vez hay que darle permiso para instalar apps. Todas, solo si el repositorio es público.
 
-Para contar lo que trae una versión, añade arriba en `ui/novedades.json` una entrada con el `n` siguiente (`pc`, `movil` o las dos). Sale en el aviso
+La de Mac hace lo mismo que la de Windows, pero la cambia `mac/instalar.sh`: lo que trae Electron para eso pide firmar con una cuenta de Apple. Solo se actualiza si está en Aplicaciones. Su registro, en `~/Library/Application Support/Atomic Convert/actualizar.log`.
+
+Para contar lo que trae una versión, añade arriba en `ui/novedades.json` una entrada con el `n` siguiente (`pc`, `movil` o las dos; `mac` solo sale en Releases). Sale en el aviso
 de versión nueva, una vez tras actualizar y en Releases. Sin entrada nueva, no sale nada.
 
 ## Por dentro
@@ -80,7 +85,7 @@ de versión nueva, una vez tras actualizar y en Releases. Sin entrada nueva, no 
 
 ## Créditos
 
-FFmpeg (GPL), ImageMagick, 7-Zip, [qpdf](https://github.com/qpdf/qpdf) (Apache-2.0), PDF.js, Mammoth, SheetJS, docx, pdfmake, [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) por el ffmpeg de Android, y la fuente JetBrains Mono (OFL).
+FFmpeg (GPL), ImageMagick, 7-Zip, [qpdf](https://github.com/qpdf/qpdf) (Apache-2.0), PDF.js, Mammoth, SheetJS, docx, pdfmake, [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) por el ffmpeg de Android, [jellyfin-ffmpeg](https://github.com/jellyfin/jellyfin-ffmpeg) (GPL-3.0) por el de Mac, y la fuente JetBrains Mono (OFL).
 
 ## Licencia
 

@@ -5,11 +5,16 @@ set -euo pipefail
 N="$(dirname "$0")/ui/novedades.json"
 antes=$(grep -oP '<!--novedades \K.*(?=-->)' <<< "${2:-}" | jq '.[0].n' || true)
 lista() { jq -r --argjson v "${antes:-0}" --arg d "$1" '.[] | select(.n > $v) | .[$d] // [] | .[] | "- " + .' "$N"; }
-pc=$(lista pc); movil=$(lista movil)
+pc=$(lista pc); movil=$(lista movil); mac=$(lista mac)
 if [ -n "$pc" ] && [ "$pc" = "$movil" ]; then printf '## Novedades\n%s\n\n' "$pc"; else
   if [ -n "$pc" ]; then printf '## Novedades en Windows\n%s\n\n' "$pc"; fi
   if [ -n "$movil" ]; then printf '## Novedades en Android\n%s\n\n' "$movil"; fi
 fi
+if [ -n "$mac" ]; then printf '## Novedades en Mac\n%s\n\n' "$mac"; fi
 printf 'Windows: descarga el .exe y ábrelo.'
 if compgen -G "$1/*.apk" > /dev/null; then printf ' Android: el APK arm64-v8a es el de casi todos los móviles.'; fi
+if compgen -G "$1/*.dmg" > /dev/null; then
+  printf '\n\nMac (macOS 13 o más nuevo): el .dmg Apple-Silicon es para los que llevan chip M1 o más nuevo; Intel, para los de antes. Ábrelo y arrastra la app a Aplicaciones. '
+  printf 'La primera vez macOS la frena: Ajustes del Sistema, Privacidad y seguridad, Abrir igualmente.'
+fi
 printf '\n\n<!--novedades %s-->\n' "$(jq -c . "$N")"
