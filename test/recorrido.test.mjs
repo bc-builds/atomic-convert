@@ -136,7 +136,7 @@ if (parte === 3) {
     assert.equal(await c.locator('.resta').textContent(), '');
     const b = await app.evaluate(() => globalThis.barra), van = b.filter(x => x[1] === 'normal').map(x => x[0]);
     assert.equal(b[0][1], 'indeterminate'); assert.deepEqual(b.at(-1), [-1, 'none']);
-    assert.ok(van.length > 5 && van.every((x, i) => x > 0 && x <= 1 && (!i || x >= van[i - 1])), JSON.stringify(van));
+    assert.ok(van.length > 5 && van.every((x, i) => x > 0 && x <= 1 && (!i || x >= van[i - 1] - 0.01)), JSON.stringify(van));   // al ponerse otra en cola baja una pizca
   });
   const dura = f => parseFloat(sh('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f));
   const corta = (n, a, q, [desde, hasta], espera, ademas = () => {}, mb = '') => test(`${n} → ${a} de ${desde || 0} a ${hasta || 'fin'} (${q})`, async () => {
