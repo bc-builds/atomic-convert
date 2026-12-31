@@ -63,7 +63,7 @@ async function apuntar(r: string) {
   const id = randomUUID(), s = await stat(r);
   if (!s.isFile()) throw new Aviso('Es una carpeta: suelta los archivos de dentro.');
   rutas.set(id, r);
-  return { id, nombre: basename(r), bytes: s.size };
+  return { id, nombre: basename(r).normalize(), bytes: s.size };   // macOS da la ñ y las tildes partidas en dos
 }
 const limpio = (n: string) => n.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i, '_$1').slice(-180) || 'archivo';
 /** Reserva un nombre libre, para no pisar nunca nada: foto.jpg, foto (2).jpg… */
